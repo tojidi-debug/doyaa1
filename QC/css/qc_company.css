@@ -1,0 +1,26 @@
+/* [품감] 회사 조회 탭(GitHub 사이트 전용) — 한 줄 표시 · 칩 · 작은 탭(버튼 묶음)만. 나머지는 QC 공통 css */
+#tab-co .co-q { width: min(360px, 100%); }
+#tab-co .qs-num { width: 76px; }
+.co-hits { margin: 6px 0 4px; max-height: 300px; overflow: auto; border: 1px solid var(--qs-line); border-radius: 8px; }
+.co-basket { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; padding-top: 8px; border-top: 1px dashed var(--qs-line); font-size: 12.5px; }
+.co-chip { display: inline-flex; align-items: center; gap: 2px; margin: 2px 4px 2px 0; padding: 2px 4px 2px 10px; border-radius: 999px; background: #eef3f9; font-size: 12px; white-space: nowrap; }
+.co-chip button { border: 0; background: none; cursor: pointer; color: #64748b; }
+.co-set label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.co-wrap { overflow-x: auto; }
+.co-scroll { max-height: 60vh; overflow: auto; }
+.co-t { table-layout: auto; min-width: 560px; }
+.co-t th, .co-t td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px; }
+.co-t thead th { position: sticky; top: 0; z-index: 1; }
+.co-t td.num, .co-t th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.co-t tr.rs-row { cursor: pointer; } .co-t tr.cur td { background: #eef5fb; }
+.co-t td.co-note { white-space: normal; min-width: 240px; font-size: 12px; color: #475569; }
+.co-kv { max-width: 760px; } .co-kv th { width: 120px; background: #f3f6fa; }
+.co-mini { height: 24px; padding: 0 9px; font-size: 12px; }
+.seg.co-seg { display: inline-flex; border: 1px solid #c9d8e5; border-radius: 8px; overflow: hidden; background: #fff; }
+.seg.co-seg button { height: 30px; padding: 0 12px; border: 0; border-right: 1px solid #e2e8f0; background: none; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+.seg.co-seg button:last-child { border-right: 0; }
+.seg.co-seg button[aria-pressed="true"] { background: var(--qs-navy); color: #fff; font-weight: 700; }
+.co-kpis { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0; }
+.co-kpi { min-width: 120px; padding: 6px 12px; border: 1px solid var(--qs-line); border-radius: 10px; background: #fff; }
+.co-kpi b { display: block; font-size: clamp(20px, 3vw, 28px); font-weight: 800; color: var(--qs-navy); font-variant-numeric: tabular-nums; }
+.co-kpi span { font-size: 12px; color: var(--qs-soft); }

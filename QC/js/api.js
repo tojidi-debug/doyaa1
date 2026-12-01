@@ -39,6 +39,7 @@ export async function saveFile(name, ext, desc, mime, makeBlob) {
   setTimeout(() => URL.revokeObjectURL(url), 60000); return true;
 }
 export const dartDocZip = async (rcept) => (await relay({ op: 'doc', rcept_no: rcept })).b64;
+export const dartList = async (corp, bgn, end, page = 1) => { const d = (await relay({ op: 'list', corp_code: corp, bgn_de: bgn, end_de: end, page_no: String(page) })).data || {}; dartCheck(d); return d; };   // 회사 조회 탭 — 외부감사 관련 공시(감사보고서) 목록
 export const dartCompany = async (corp) => (await relay({ op: 'company', corp_code: corp })).data || {};   // 전자공시 기업개황(신용정보 조회로 보낼 때 사업자번호 찾기 — qc_creport_send.js)
 async function relay(params) {
   const url = relayUrl(); if (!url) throw only('전자공시 조회(중계 주소 없음)');
