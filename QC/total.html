@@ -16,6 +16,8 @@
 <link rel="stylesheet" href="./css/qc.css">
 <link rel="stylesheet" href="./css/qc_sample.css">
 <link rel="stylesheet" href="./css/qc_total.css">
+<link rel="stylesheet" href="./css/qc_review2.css">
+<link rel="stylesheet" href="./css/qc_company.css">
 </head>
 <body data-mode="total">
   <header class="masthead">
@@ -30,11 +32,10 @@
       <nav class="qs-tabs" role="tablist">
         <button class="qs-tab" role="tab" data-tab="sched" aria-selected="false" title="열람 암호가 있어야 보입니다 — 탭을 연 뒤 [일정 불러오기]">품감 일정</button>
         <button class="qs-tab" role="tab" data-tab="firm" aria-selected="false">회계법인 조회</button>
-        <button class="qs-tab is-on" role="tab" data-tab="recon" aria-selected="true">제출자료 대사</button>
         <button class="qs-tab" role="tab" data-tab="pick" aria-selected="false">개별선정</button>
+        <button class="qs-tab is-on" role="tab" data-tab="recon" aria-selected="true">제출자료 대사(New)</button>
         <button class="qs-tab" id="sendCreport" type="button" hidden disabled title="개별선정에서 회사를 체크하면 켜집니다">신용정보 조회로 보내기</button>
-        <a class="qs-tab qs-tab-new" href="./total_new.html" title="기존 제출자료 대사에 감사보고서(DART)·AI·기준서 참고를 더한 새 화면(별도 페이지)">제출자료 대사(New)</a>
-        <button class="qs-tab qs-tab-draft" role="tab" data-tab="draft" aria-selected="false" title="법인 조회에서 [심의안에 반영 →]으로 넘긴 회계법인으로 심의안 초안·서식·조서·한글 서류를 만듭니다">심의안 초안 작성</button>
+        <button class="qs-tab qs-tab-draft" role="tab" data-tab="draft" aria-selected="false" title="법인 조회에서 [심의안에 반영 →]으로 넘긴 회계법인으로 심의안 초안·서식·조서·한글 서류를 만듭니다">심의안/조서 작성</button>
       </nav>
     </div>
   </header>
@@ -102,13 +103,14 @@
     </article>
   </main>
 
+  <!-- 심사·조서 검토(GitHub 전용 — js/qc_review2.js 가 채운다) -->
 
   <!-- ② 제출자료 대사(통합) — 위 한 줄(회계법인 찾기 · 사업보고서 · 사업연도 · 대사 실행 · 엑셀) → 왼쪽 회계법인 관련 자료 · 오른쪽 대사할 자료 → ① 회계법인 ② 매출장(독립성) ③ 오류·체크포인트 -->
   <main id="tab-recon" class="qs-pane">
     <section class="qs-card rv-in">
       <div class="qs-card-head">
-        <h2>제출자료 대사</h2>
-        <span class="qs-muted">(회계법인 자료와 그 외 자료 대사)</span>
+        <h2>제출자료 대사 <span class="qs-new">New</span></h2>
+        <span class="qs-muted">(회계법인 제출자료 · 감사보고서 · 심사조서 · 조치안 등 한 번에 — 금액 단위 백만원)</span>
       </div>
       <div class="rv-bar">
         <label>회계법인 <input id="firmQ" class="qs-input" maxlength="40" placeholder="예: 나루"></label>
@@ -116,31 +118,47 @@
         <select id="firmSel" class="qs-select" hidden></select>
         <select id="firmRep" class="qs-select rv-rep" hidden title="이 사업보고서의 감사실적(외감실적)·인원 등을 함께 봅니다"></select>
         <label>사업연도 <input id="revFy" class="qs-input qs-num" type="number" min="2000" max="2100" placeholder="자동" title="당기 사업연도 — 비우면 자동"></label>
-        <button id="revRun" class="qs-btn qs-primary" type="button" disabled>대사 실행</button>
-        <button id="revXlsx" class="qs-btn" type="button" disabled title="대사 결과를 표로 정리한 엑셀">엑셀 다운로드</button>
-        <span id="revState" class="qs-muted"></span>
+        <button id="revRun" class="qs-btn qs-primary" type="button" disabled title="제출자료 대사 · 감사보고서 금액 대사 · 회계법인 연속감사 · 고른 회사 조회(감사보고서·재무제표·중요성·은행연합회)를 한 번에">일괄 조회</button>
+        <button id="allCopy" class="qs-btn" type="button" disabled title="아래 결과 전체를 복사 — 워드·한글·엑셀에 붙여넣기(표는 표로)">복사</button>
+        <button id="revXlsx" class="qs-btn" type="button" disabled title="결과 전체를 엑셀 한 파일로(시트별) — 저장 위치는 매번 같은 폴더">엑셀</button>
+        <button id="allDoc" class="qs-btn" type="button" disabled title="결과 전체를 워드(.doc) 파일로">워드</button>
+        <button id="coPdf" class="qs-btn" type="button" disabled title="고른 회사의 감사보고서 PDF(개별·연결)를 폴더 하나에 차례로 저장">PDF 저장</button>
+        <button id="revReset" class="qs-btn" type="button" title="올린 자료·링크·고른 회사·결과를 모두 지우고 처음으로">초기화</button>
+        <button id="r2Ai" class="qs-btn" type="button" disabled title="감사보고서 ↔ 심사조서·제출자료 금액 대사의 상·중 항목에 대해 구글 AI Studio(Gemini)가 검토 의견과 제안 문장을 만듭니다(누를 때 동의 확인)">AI 보강</button>
+        <button id="r2AiAll" class="qs-btn" type="button" disabled title="올린 자료(PDF·이미지 포함)와 대사 결과를 함께 보고 구글 AI Studio(Gemini)가 종합 검토 보고서를 씁니다(누를 때 동의 확인)">AI 종합 검토</button>
+        <span id="revState" class="qs-muted"></span><span id="r2State" class="qs-muted"></span>
       </div>
+      <details class="rv-opt"><summary>금액 기준(감사보고서 ↔ 심사조서·제출자료)</summary>
+        <label>중요성 금액 <input id="r2Mat" class="qs-input qs-num" type="number" min="0" step="1" placeholder="자동" title="백만원 — 비우면 자산총계의 0.5%"></label>
+        <label>최소 차이 <input id="r2Min" class="qs-input qs-num" type="number" min="0" step="1" value="1" title="백만원 — 제출자료에 적용. 이름에 「조서」·「심사」가 든 심사조서는 5(4~5백만원 단수 제외), 「조치안」·「심의안」·「양정」은 오차 없이(0.5) 자동"></label>
+      </details>
       <div id="firmOut" class="qs-small"></div>
-      <div class="rv-grid">
+      <div class="rv-links">
+        <textarea id="revLinks" class="qs-input rv-linkbox" rows="1" placeholder="전자공시(DART) 주소·접수번호, 외부 사이트 주소를 붙여넣기 — 여러 개는 줄바꿈 · 쉼표(,) · 세미콜론(;) · 빈 칸으로 구분 (한 번에 10개까지)"></textarea>
+        <button id="revLinkAdd" class="qs-btn" type="button" title="DART 링크는 감사보고서 PDF 로, 외부 사이트는 문서·웹페이지를 받아 아래 목록에 넣습니다">링크 추가</button>
+        <span id="revLinkState" class="qs-muted"></span>
+      </div>
+      <div class="rv-grid rv-grid1">
         <div class="rv-col">
-          <div id="revFirmDrop" class="qs-drop rv-drop" tabindex="0" role="button" aria-label="회계법인 자료를 끌어다 놓거나 눌러서 고르기">
-            <input id="revFirmFiles" type="file" multiple accept=".xlsx,.xlsm,.xls,.pdf,.docx,.hwpx,.hwp" hidden>
-            <svg class="rv-folder" viewBox="0 0 48 40" aria-hidden="true"><path d="M3 8a4 4 0 0 1 4-4h11l5 5h18a4 4 0 0 1 4 4v21a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z" fill="#f4b400"/><path d="M3 15h42v18a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z" fill="#ffd54f"/></svg>
-            <span class="rv-drop-t"><span><b>① 회계법인 자료</b> 끌어다 놓거나 눌러서 고르기</span><small>사전제출자료 · 회계법인 사업보고서 · 품질관리 자료 · 엑셀·PDF·워드·한글 · 20개까지</small></span>
-          </div>
-          <ul id="revFirmList" class="qs-files rv-files"></ul>
-        </div>
-        <div class="rv-col">
-          <div id="revDrop" class="qs-drop rv-drop" tabindex="0" role="button" aria-label="대사할 자료를 끌어다 놓거나 눌러서 고르기">
-            <input id="revFiles" type="file" multiple accept=".xlsx,.xlsm,.xls,.pdf,.docx,.hwpx,.hwp" hidden>
+          <div id="revDrop" class="qs-drop rv-drop" tabindex="0" role="button" aria-label="자료를 끌어다 놓거나 눌러서 고르기">
+            <input id="revFiles" type="file" multiple accept=".xlsx,.xlsm,.xls,.pdf,.docx,.hwpx,.hwp,.txt,.md,.html,.htm" hidden>
             <svg class="rv-folder" viewBox="0 0 48 40" aria-hidden="true"><path d="M3 8a4 4 0 0 1 4-4h11l5 5h18a4 4 0 0 1 4 4v21a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z" fill="#2e9e6b"/><path d="M3 15h42v18a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z" fill="#58c08c"/></svg>
-            <span class="rv-drop-t"><span><b>② 대사할 자료</b> 끌어다 놓거나 눌러서 고르기</span><small>사전제출자료(2-3·2-8·2-10 …) · 매출장 · 감사보고서 · 감사시간집계표 · 감사조서 관리대장 · 20개까지</small></span>
+            <span class="rv-drop-t"><span><b>자료</b> 끌어다 놓거나 눌러서 고르기 — 어디에 올려도 종류는 알아서 구분합니다</span><small>사전제출자료 · 매출장 · 감사보고서 · 감사시간집계표 · 심사조서 · 조치안 · 회계법인 자료 등 · 엑셀·워드(docx)·한글(hwp·hwpx)·PDF · 20개까지 · 파일당 30MB · 합계 150MB</small></span>
           </div>
           <ul id="revList" class="qs-files rv-files"></ul>
         </div>
       </div>
+      <!-- 회사 고르기(여러 회사 — 감사보고서·재무제표·중요성·은행연합회·연속감사, js/qc_company.js 가 채운다) -->
+      <div id="tab-co" class="co-embed"></div>
     </section>
+    <nav id="allNav" class="all-nav" hidden></nav>
     <section id="revOut" hidden></section>
+    <!-- 감사보고서·심사조서 금액 대사와 AI 종합 검토 결과(GitHub 전용 — js/qc_review2.js 가 채운다) -->
+    <section id="tab-r2" class="r2-wrap"></section>
+    <!-- 회계법인 연속감사(로테이션) 점검 · 회사 조회 결과(GitHub 전용 — js/qc_company.js 가 채운다) -->
+    <section id="rotOut" class="r2-wrap" hidden></section>
+    <section id="coOut" class="r2-wrap" hidden></section>
+    <section id="indPanel" class="r2-wrap"></section>
   </main>
 
   <!-- ① 개별 선정 -->
@@ -224,7 +242,7 @@
   <div id="toast" class="qs-toast" role="status" aria-live="polite"></div>
 
   <!-- 한글(hwpx) 채우기 엔진은 안건 화면과 같은 파일(classic script) -->
-  <script>window.QC_STATIC = true;</script>
+  <script>window.QC_STATIC = true; window.QC_NEW = true;</script>
 <script src="./qc/static/relay_config.js"></script>
 <script src="./qc/static/qc_static.js"></script>
 <script src="./agenda2/hwpx.js"></script>
@@ -236,5 +254,8 @@
   <script src="./qc/qc_pubdocs.js"></script>
   <script type="module" src="./js/qc.js"></script>
   <script type="module" src="./js/qc_sample.js"></script>
+  <script type="module" src="./js/qc_review2.js"></script>
+  <script type="module" src="./js/qc_industry.js"></script>
+  <script type="module" src="./js/qc_company.js"></script>
 </body>
 </html>

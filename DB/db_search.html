@@ -88,7 +88,7 @@
         <button class="qs-tab is-on" type="button" data-pane="check" aria-selected="true">연속감사 점검</button>
         <button class="qs-tab" type="button" data-pane="find" aria-selected="false">회사 · 감사인 검색</button>
         <button class="qs-tab" type="button" data-pane="mat" aria-selected="false">감사인 중요성</button>
-        <a class="qs-tab" href="../QC/total_new.html#co" title="감사보고서(전자공시)·PDF·재무제표·은행연합회 신용정보를 여러 회사 한꺼번에">회사 조회 →</a>
+        <a class="qs-tab" href="../QC/total.html#recon" title="감사보고서(전자공시)·PDF·재무제표·은행연합회 신용정보를 여러 회사 한꺼번에">회사 조회 →</a>
       </nav>
     </div>
   </header>
@@ -565,7 +565,7 @@
       if (k === 'send') {
         const list = [...X.basket.keys()].map((ci) => { const c = A.co[ci], j = M ? X.matByBiz.get(c[2]) : null; return { name: c[1], biz: c[2], corp_code: j != null ? M.co[j][0] : '' }; });
         try { localStorage.setItem('qcCompany:queue', JSON.stringify({ list, at: Date.now() })); } catch { /* */ }
-        location.href = '../QC/total_new.html#co';
+        location.href = '../QC/total.html#recon';
       }
       return;
     }

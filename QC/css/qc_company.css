@@ -28,3 +28,15 @@
 .co-firms { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 6px 6px; }
 .co-hl { margin: 4px 0 8px; padding-left: 18px; font-size: 12.5px; line-height: 1.6; }
 .co-hl li.co-lv0 { background: #fff3a3; } .co-hl li.co-lv1 { background: #fffbe0; }
+
+/* 통합 화면 — 회사 칸(같은 카드 안) · 결과 목차 · 연속감사 색 */
+.co-embed { margin-top: 10px; }
+.co-box { padding: 10px 12px; border: 1px dashed #b9c9da; border-radius: 10px; background: #fbfdff; }
+.co-title { font-size: 12.5px; margin-bottom: 4px; } .co-title b { color: var(--qs-navy); font-size: 13px; margin-right: 4px; }
+.co-box .co-basket { margin: 0; padding: 0; border: 0; }
+.co-opt summary { font-size: 12px; }
+.all-nav { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 4px 2px 10px; font-size: 12.5px; }
+.all-nav a { color: var(--qs-primary-d); text-decoration: none; padding: 2px 10px; border: 1px solid #c9d8e5; border-radius: 999px; background: #fff; }
+.all-nav a:hover { background: #eef5fb; }
+.co-t tr.co-lv0 td { background: #fff3a3; } .co-t tr.co-lv1 td { background: #fffbe0; }
+.co-kpi.co-lv0 { background: #fff3a3; border-color: #e6cf4a; } .co-kpi.co-lv1 { background: #fffbe0; border-color: #efe3a0; }

@@ -1769,7 +1769,8 @@ function revLists() {
     if (!$(id)) continue;                       // 제출자료 대사(New)는 한 곳(revList)에만 올린다
     $(id).innerHTML = state.rev[side].map((f, i) => `<li title="${esc(f.name)}${f.size ? ` · ${Math.max(1, Math.round(f.size / 1024)).toLocaleString('ko-KR')}KB` : ''}"><span class="nm">${esc(f.name)}</span>${f === state.file ? ' <em class="qs-muted">개별선정</em>' : ''}<button type="button" data-rm="${side}:${i}" title="빼기">⨯</button></li>`).join('');
   }
-  $('revRun').disabled = !(state.rev.firm.length || state.rev.check.length || ($('firmRep').value && !$('firmRep').hidden));
+  $('revRun').disabled = !(state.rev.firm.length || state.rev.check.length || ($('firmRep').value && !$('firmRep').hidden)
+    || (window.QC_NEW && (($('firmQ') && $('firmQ').value.trim()) || (window.QcCompany && window.QcCompany.count()))));   // 통합 화면: 회계법인 이름(연속감사)이나 고른 회사만 있어도 [일괄 조회]
   if (window.QC_NEW) window.dispatchEvent(new Event('qc:files'));
 }
 
@@ -1911,18 +1912,23 @@ function reviewWire() {
   $('firmRep').addEventListener('change', revLists);
   $('firmSel').addEventListener('change', revLists);
   $('revRun').addEventListener('click', runReview);
-  $('revXlsx').addEventListener('click', downloadReview);
+  $('revXlsx').addEventListener('click', () => (window.QC_NEW && window.QcAll ? window.QcAll.xlsx() : downloadReview()));   // 통합 화면은 결과 전체를 엑셀 한 파일로
+  if (window.QC_NEW) $('firmQ').addEventListener('input', () => revLists());
   $('revOut').addEventListener('click', onReviewClick);
   $('revOut').addEventListener('toggle', (e) => { if (e.target.id === 'rvAllDetail') state.rev.detailOpen = e.target.open; }, true);
 }
 
 /* 대사 결과를 엑셀로(사용자 지정 2026-11-12) — 화면이 가진 결과를 그대로 보내 표로 정리해 받는다(서버에 남기지 않음) */
-async function downloadReview() {
-  const rv = state.rev.last; if (!rv) return;
+function reviewPayload() {
+  const rv = state.rev.last; if (!rv || (!rv.out && !rv.firm)) return null;
   const out = rv.out || {};
   const firm = rv.firm ? { corp_name: rv.firm.corp_name, report: rv.firm.report, profile: rv.firm.profile } : null;
-  const payload = { fy: out.fy, firm, counts: presubmitCounts(), files: out.files || [], items: reviewItems(out),
+  return { fy: out.fy, firm, counts: presubmitCounts(), files: out.files || [], items: reviewItems(out),
     ok: [...(((out.result || {}).checks || {}).ok || []), ...((out.other || {}).ok || [])], sales: out.sales || null, notes: out.notes || [] };
+}
+if (window.QC_NEW) Object.assign(window.QcRecon, { refresh: () => revLists(), xlsxPayload: reviewPayload, has: () => !!(state.rev.last && (state.rev.last.out || state.rev.last.firm)) });
+async function downloadReview() {
+  const payload = reviewPayload(); if (!payload) return;
   await busy($('revXlsx'), '만드는 중…', async () => {
     try { await api.downloadPost('/qc-sample/review.xlsx', payload, '제출자료대사.xlsx'); }
     catch (e) { showAlert(e.message, { title: '엑셀 다운로드' }); }
@@ -1932,6 +1938,7 @@ async function downloadReview() {
 async function runReview() {
   const files = state.rev.check.length + state.rev.firm.length;
   const rep = !$('firmRep').hidden && $('firmRep').value, corp = !$('firmSel').hidden && $('firmSel').value;
+  if (window.QC_NEW && !files && !(rep && corp)) return;     // 통합 화면 — 올린 자료·사업보고서가 없으면 제출자료 대사는 건너뛰고 회사 조회·연속감사만
   $('revState').textContent = '맞춰 보는 중…';
   await busy($('revRun'), '대사 중…', async () => {
     try {

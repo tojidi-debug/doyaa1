@@ -101,6 +101,7 @@ async function run() {
     }
   } catch (e) { await showAlert(e.message, { title: '감사보고서 금액 대사' }); }
   st.busy = false; $('r2State').textContent = ''; sync();
+  window.dispatchEvent(new Event('qc:part'));
 }
 
 const ICON_COPY = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>';
@@ -188,6 +189,7 @@ async function aiAssist() {
     toast(`AI 검토 ${Object.keys(st.ai).length}건을 붙였습니다.`);
   } catch (e) { await showAlert(String(e.message || e), { title: 'AI 보강' }); }
   st.busy = false; $('r2State').textContent = ''; sync();
+  window.dispatchEvent(new Event('qc:part'));
 }
 
 /* ── AI 종합 검토(PROMPT 스크립트와 같은 방식: 지시문 + 첨부 원본을 한 번에 Gemini 로) ── */
@@ -239,6 +241,7 @@ ${(window.QcRecon && window.QcRecon.digest()) || '(없음)'}`;
     drawReport(); toast('AI 종합 검토 보고서를 만들었습니다.');
   } catch (e) { await showAlert(String(e.message || e), { title: 'AI 종합 검토' }); }
   st.busy = false; $('r2State').textContent = ''; sync();
+  window.dispatchEvent(new Event('qc:part'));
 }
 const ICON_DOC = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/></svg>';
 function drawReport() {
@@ -296,5 +299,7 @@ window.addEventListener('qc:reset', () => {
   $('r2Out').hidden = true; $('r2Out').innerHTML = ''; $('r2Rep').hidden = true; $('r2Rep').innerHTML = ''; sync();
 });
 window.addEventListener('qc:files', sync);
+/* 통합 화면의 일괄 내보내기가 가져가는 자리 */
+window.QcR2 = { has: () => !!st.result || !!st.report, xlsxArgs: () => (st.result ? [st.result, Object.fromEntries(st.refs.entries()), st.ai, [...st.dart.keys()].join('_') || '감사보고서'] : null) };
 window.addEventListener('qc:reviewed', sync);
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
