@@ -38,6 +38,9 @@
   .db-yr button { height: 26px; padding: 0 10px; border: 1px solid #c9d8e5; border-radius: 999px; background: #fff; font-size: 12px; cursor: pointer; }
   .db-yr button.is-on { background: var(--qs-navy); border-color: var(--qs-navy); color: #fff; }
   .db-empty { padding: 18px 4px; color: var(--qs-soft); }
+  .db-t td.db-fix { color: #a35a00; }
+  .db-t td.db-fix sup { font-size: 10px; margin-left: 1px; }
+  .gr.db-gb { background: #eef4ff; color: #1e4fd8; border-color: #c9d8f5; }
   @media (max-width: 640px) { .masthead-inner { flex-wrap: wrap; } .qs-tabs { flex-wrap: wrap; min-width: 0; } .db-bar .qs-input { width: 100%; } }
 </style>
 </head>
@@ -88,7 +91,9 @@
   const ymd = (n) => { const s = String(n); return `${s.slice(0, 4)}.${s.slice(4, 6)}.${s.slice(6)}`; };
   const mn = (v) => (v == null ? null : v / 1000);                          // 원장 천원 → 백만원
   const fmt = (v) => { if (v == null) return ''; const a = Math.abs(v); return v.toLocaleString('ko-KR', { maximumFractionDigits: a >= 100 ? 0 : a >= 1 ? 1 : 3 }); };
-  const numTd = (v) => (v == null ? '<td class="na">–</td>' : `<td class="num">${fmt(mn(v))}</td>`);
+  const BIT = { 4: 1, 5: 2, 6: 4 };
+  const cell = (r, k) => { if (!r || r[k] == null) return '<td class="na">–</td>'; const fx = r[7] & BIT[k];   // 원장에 원 단위로 적힌 값을 천원으로 바로잡은 칸
+    return `<td class="num${fx ? ' db-fix' : ''}"${fx ? ' title="원장에 원 단위로 적힌 것으로 보여(같은 회사 다른 해의 300배 이상) 1,000으로 나눠 보였습니다 — 원문 확인"' : ''}>${fmt(mn(r[k]))}${fx ? '<sup>*</sup>' : ''}</td>`; };
 
   let D = null, byCo = null, byFirm = null, coKey = null, firmKey = null;
 
@@ -119,7 +124,13 @@
     if (h) { $('q').value = h; search(); } else $('q').focus();
   }
 
-  const firmChip = (fi) => (D.fx[fi][0] ? '<span class="gr gr-하" title="현재 등록회계법인(같은 법인이 상호만 바뀐 경우 포함)">등록</span>' : '<span class="gr gr-중" title="비등록회계법인(수임 당시 기준)">비등록</span>');
+  const CHIP = [
+    '<span class="gr gr-중" title="비등록회계법인(수임 당시 기준 — 흡수돼 사라진 법인 포함)">비등록</span>',
+    '<span class="gr gr-하" title="현재 등록회계법인(같은 법인이 상호만 바뀐 경우 포함)">등록</span>',
+    '<span class="gr db-gb" title="감사반">감사반</span>',
+    '<span class="gr db-gb" title="원장에 감사인 이름이 없음">미기재</span>',
+  ];
+  const firmChip = (fi) => CHIP[D.fx[fi][0]] || '';
   const firmName = (fi) => `<span class="db-a" data-firm="${fi}" title="${esc(D.firms[fi])}${D.fx[fi][2] ? ' · ' + esc(D.fx[fi][2]) : ''}">${esc(D.firms[fi])}</span>`;
 
   function search() {
@@ -147,7 +158,7 @@
     if (cos.length) {
       const top = cos.slice(0, 300).map((ci) => { const l = (byCo.get(ci) || []).slice().sort((a, b) => b[1] - a[1]); const k = l.find((r) => r[2] === 0) || l[0]; return { ci, last: l[0], k }; });
       h += `<h3 class="db-sec">회사 ${cos.length.toLocaleString('ko-KR')}곳${cos.length > 300 ? ' <span class="qs-muted">(앞 300곳만 — 검색어를 더 길게)</span>' : ''}</h3><div class="db-wrap"><table class="rs-table db-t"><thead><tr><th>회사명</th><th>사업자번호</th><th>최근 감사인</th><th>최근 결산일</th><th class="num">개별 전체 중요성</th></tr></thead><tbody>`
-        + top.map((x) => `<tr class="db-click" data-co="${x.ci}"><td><b title="${esc(D.co[x.ci][1])}">${esc(D.co[x.ci][1])}</b></td><td>${esc(bizFmt(D.co[x.ci][2]))}</td><td>${esc(D.firms[x.last[3]])} ${firmChip(x.last[3])}</td><td>${ymd(x.last[1])}</td>${numTd(x.k && x.k[4])}</tr>`).join('')
+        + top.map((x) => `<tr class="db-click" data-co="${x.ci}"><td><b title="${esc(D.co[x.ci][1])}">${esc(D.co[x.ci][1])}</b></td><td>${esc(bizFmt(D.co[x.ci][2]))}</td><td>${esc(D.firms[x.last[3]])} ${firmChip(x.last[3])}</td><td>${ymd(x.last[1])}</td>${cell(x.k, 4)}</tr>`).join('')
         + '</tbody></table></div>';
     }
     $('list').innerHTML = `<section class="qs-card"><div class="qs-card-head"><h2>검색 결과</h2><span class="qs-muted">줄을 누르면 아래에 자세히 나옵니다</span></div>${h}</section>`;
@@ -164,10 +175,10 @@
     for (const e of asc) { const p = per.get(e), r = p[0] || p[1]; if (prevFirm != null && r[3] !== prevFirm) changed.add(e); prevFirm = r[3]; }
     const body = ends.map((e) => {
       const p = per.get(e), r = p[0] || p[1], s = p[0], t = p[1];
-      return `<tr><td>${ymd(e)}</td><td>${firmName(r[3])} ${firmChip(r[3])}${changed.has(e) ? '<span class="db-chg">감사인 변경</span>' : ''}</td>${numTd(s && s[4])}${numTd(s && s[5])}${numTd(s && s[6])}${numTd(t && t[4])}${numTd(t && t[5])}${numTd(t && t[6])}</tr>`;
+      return `<tr><td>${ymd(e)}</td><td>${firmName(r[3])} ${firmChip(r[3])}${changed.has(e) ? '<span class="db-chg">감사인 변경</span>' : ''}</td>${cell(s, 4)}${cell(s, 5)}${cell(s, 6)}${cell(t, 4)}${cell(t, 5)}${cell(t, 6)}</tr>`;
     }).join('');
     const tsv = [['결산일', '감사인', '구분', '개별 전체', '개별 수행', '개별 특정', '연결 전체', '연결 수행', '연결 특정'].join('\t'),
-      ...ends.map((e) => { const p = per.get(e), r = p[0] || p[1], s = p[0] || [], t = p[1] || []; return [ymd(e), D.firms[r[3]], D.fx[r[3]][0] ? '등록' : '비등록', ...[s[4], s[5], s[6], t[4], t[5], t[6]].map((v) => (v == null ? '' : mn(v)))].join('\t'); })].join('\n');
+      ...ends.map((e) => { const p = per.get(e), r = p[0] || p[1], s = p[0] || [], t = p[1] || []; return [ymd(e), D.firms[r[3]], ['비등록', '등록', '감사반', '미기재'][D.fx[r[3]][0]], ...[s[4], s[5], s[6], t[4], t[5], t[6]].map((v) => (v == null ? '' : mn(v)))].join('\t'); })].join('\n');
     card(`${esc(c[1])}`, `<div class="db-meta"><span>사업자번호 <b>${esc(bizFmt(c[2])) || '–'}</b></span><span>고유번호 <b>${esc(c[0])}</b></span><span>결산 ${ends.length}개 연도</span><span>감사인 ${new Set(l.map((r) => r[3])).size}곳</span></div>
       <div class="db-wrap"><table class="rs-table db-t"><thead><tr><th rowspan="2">결산일</th><th rowspan="2">감사인</th><th class="grp" colspan="3">개별(별도) 중요성</th><th class="grp" colspan="3">연결 중요성</th></tr>
       <tr><th class="num">전체</th><th class="num">수행</th><th class="num">특정</th><th class="num">전체</th><th class="num">수행</th><th class="num">특정</th></tr></thead><tbody>${body}</tbody></table></div>`, tsv, `중요성_${c[1]}`);
@@ -181,7 +192,7 @@
     for (const r of l) { if (y && Math.floor(r[1] / 10000) !== y) continue; const k = `${r[0]}|${r[1]}`; if (!per.has(k)) per.set(k, { ci: r[0], e: r[1] }); per.get(k)[r[2]] = r; }
     const rows = [...per.values()].sort((a, b) => ((b[0] || b[1])[4] || 0) - ((a[0] || a[1])[4] || 0));
     const yrBtn = `<div class="db-yr" role="group" aria-label="결산 연도">${years.map((v) => `<button type="button" data-fy="${v}" class="${v === y ? 'is-on' : ''}">${v}</button>`).join('')}<button type="button" data-fy="0" class="${!y ? 'is-on' : ''}">전체</button></div>`;
-    const body = rows.map((x) => `<tr><td><span class="db-a" data-co="${x.ci}" title="${esc(D.co[x.ci][1])}">${esc(D.co[x.ci][1])}</span></td><td>${esc(bizFmt(D.co[x.ci][2]))}</td><td>${ymd(x.e)}</td>${numTd(x[0] && x[0][4])}${numTd(x[0] && x[0][5])}${numTd(x[1] && x[1][4])}${numTd(x[1] && x[1][5])}</tr>`).join('');
+    const body = rows.map((x) => `<tr><td><span class="db-a" data-co="${x.ci}" title="${esc(D.co[x.ci][1])}">${esc(D.co[x.ci][1])}</span></td><td>${esc(bizFmt(D.co[x.ci][2]))}</td><td>${ymd(x.e)}</td>${cell(x[0], 4)}${cell(x[0], 5)}${cell(x[1], 4)}${cell(x[1], 5)}</tr>`).join('');
     const counts = years.map((v) => `${v}년 ${new Set(l.filter((r) => Math.floor(r[1] / 10000) === v).map((r) => r[0])).size}곳`).join(' · ');
     const tsv = [['회사명', '사업자번호', '결산일', '개별 전체', '개별 수행', '연결 전체', '연결 수행'].join('\t'),
       ...rows.map((x) => [D.co[x.ci][1], bizFmt(D.co[x.ci][2]), ymd(x.e), ...[x[0] && x[0][4], x[0] && x[0][5], x[1] && x[1][4], x[1] && x[1][5]].map((v) => (v == null ? '' : mn(v)))].join('\t'))].join('\n');
@@ -196,7 +207,7 @@
   let cur = { tsv: '', name: '', fi: null };
   function card(title, inner, tsv, name, fi = null) {
     cur = { tsv, name, fi };
-    $('detail').innerHTML = `<section class="qs-card rv-sec rs-card"><div class="qs-card-head"><h2>${title}</h2><span class="qs-muted">금액 백만원(원장 천원에서 환산)</span><span class="qs-grow"></span>
+    $('detail').innerHTML = `<section class="qs-card rv-sec rs-card"><div class="qs-card-head"><h2>${title}</h2><span class="qs-muted">금액 백만원(원장 천원에서 환산) · <span style="color:#a35a00">*</span> 원장에 원 단위로 적힌 값을 바로잡은 칸</span><span class="qs-grow"></span>
       <button type="button" class="rs-ic" data-act="copy" title="표를 복사 — 엑셀에 붙여넣기">${ICON_COPY}</button>
       <button type="button" class="rs-ic" data-act="csv" title="CSV(엑셀) 내려받기">${ICON_DOWN}</button></div>${inner}</section>`;
     $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
