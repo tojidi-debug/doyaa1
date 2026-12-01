@@ -40,3 +40,8 @@
 .all-nav a:hover { background: #eef5fb; }
 .co-t tr.co-lv0 td { background: #fff3a3; } .co-t tr.co-lv1 td { background: #fffbe0; }
 .co-kpi.co-lv0 { background: #fff3a3; border-color: #e6cf4a; } .co-kpi.co-lv1 { background: #fffbe0; border-color: #efe3a0; }
+/* 찾기 한 칸(회계법인 · 회사) */
+.rv-bar .all-q { width: min(260px, 100%); }
+#allHits { margin: 4px 0 8px; max-height: 420px; }
+.co-t td.co-act { width: 1%; white-space: nowrap; text-align: right; }
+.co-bk { margin: 4px 0; min-width: 0; } .co-bk td { padding: 4px 8px; }
