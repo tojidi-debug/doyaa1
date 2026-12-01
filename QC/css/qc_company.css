@@ -24,3 +24,7 @@
 .co-kpi { min-width: 120px; padding: 6px 12px; border: 1px solid var(--qs-line); border-radius: 10px; background: #fff; }
 .co-kpi b { display: block; font-size: clamp(20px, 3vw, 28px); font-weight: 800; color: var(--qs-navy); font-variant-numeric: tabular-nums; }
 .co-kpi span { font-size: 12px; color: var(--qs-soft); }
+.co-h { margin: 8px 6px 4px; font-size: 12.5px; font-weight: 700; color: var(--qs-navy); }
+.co-firms { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 6px 6px; }
+.co-hl { margin: 4px 0 8px; padding-left: 18px; font-size: 12.5px; line-height: 1.6; }
+.co-hl li.co-lv0 { background: #fff3a3; } .co-hl li.co-lv1 { background: #fffbe0; }
