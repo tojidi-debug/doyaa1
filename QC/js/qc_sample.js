@@ -2338,14 +2338,22 @@ function summaryCard(rv) {
   }).join('');
   const det = (sm.details || []).map((d) => `<h3 class="qs-sub">${esc(d.title)}</h3><table class="rs-table rs-det"><colgroup><col style="width:22%"><col></colgroup><thead><tr>${d.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${d.rows.map((x) => `<tr class="rs-row"><td>${esc(x[0])}</td><td>${esc(x[1])}</td></tr>`).join('')}</tbody></table>`).join('');
   const empty = sm.table.length ? '' : '<p class="qs-muted">점검에서 걸린 항목이 없습니다.</p>';
+  const firmRel = firmRelated(rv);
+  if (!firmRel && !sm.table.length && !(sm.details || []).length) return '';      // 회사 자료만 — 걸린 것도 없으면 요약 카드도 뺀다
   return `<section class="qs-card rv-sec rs-card"><div class="qs-card-head"><h2>점검 요약 <span class="qs-muted">— 중요도 순</span></h2><span class="qs-grow"></span>
       <button type="button" class="rs-ic" data-rs="copy" title="이 요약을 한꺼번에 복사 — 엑셀·워드·한글에 붙여넣기">${ICON_COPY}</button>
       <button type="button" class="rs-ic" data-rs="xlsx" title="엑셀 다운로드(첫 시트 = 이 요약, 나머지는 자료 비교·일치·매출장 상세)">${ICON_XLSX}</button></div>
-    <div class="rs-infos">${info}</div>${empty}
+    ${firmRel ? `<div class="rs-infos">${info}</div>` : ''}${empty}
     ${sm.table.length ? `<table class="rs-table"><colgroup><col style="width:4%"><col style="width:25%"><col><col style="width:15%"></colgroup><thead><tr><th class="no">#</th><th>체크 항목</th><th>대상 회사·건수</th><th>자료 위치</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
     ${det}${(sm.notes || []).map((n) => `<p class="rs-note">${esc(n)}</p>`).join('')}</section>`;
 }
 
+/* 통합 화면(2026-12-01 사용자 지정): 회사 자료만 대사하면 관계없는 회계법인 칸(대표이사·품질관리실장·손해배상준비금 · ① 회계법인 · ② 매출장)은 그리지 않는다 */
+function firmRelated(rv) {
+  const files = (rv.out || {}).files || [];
+  return !window.QC_NEW || !!rv.firm || files.some((f) => f.side === 'firm' || f.role === '회계법인 자료' || f.role === '사전제출자료');
+}
+function salesRelated(out) { return !window.QC_NEW || !!out.sales || (out.files || []).some((f) => f.role === '매출장'); }
 function renderReview(rv, restored = false) {
   if (!rv) return;
   if (window.QC_NEW) setTimeout(() => window.dispatchEvent(new Event('qc:reviewed')), 0);
@@ -2353,8 +2361,8 @@ function renderReview(rv, restored = false) {
   const box = $('revOut');
   box.hidden = false;
   box.innerHTML = `${restored ? `<p class="qs-muted qs-small rv-restored">이 컴퓨터에 저장된 마지막 대사 결과입니다(${esc(Project.when(rv.saved))}). 자료는 저장하지 않으므로, 다시 맞춰 보려면 자료를 올리고 [대사 실행]을 누르세요.</p>` : ''}
-    ${out.tables && out.tables.summary ? `${summaryCard(rv)}${firmSection(rv)}${salesSection(out)}<details class="qs-fold rs-all" id="rvAllDetail" ${state.rev.detailOpen ? 'open' : ''}><summary>전체 항목 상세 — 등급·항목별 / 회사별 / 자료 비교 표</summary><div>${issuesSection(out)}</div></details>`
-      : `${firmSection(rv)}${salesSection(out)}${issuesSection(out)}`}${filesFold(out)}`;
+    ${out.tables && out.tables.summary ? `${summaryCard(rv)}${firmRelated(rv) ? firmSection(rv) : ''}${salesRelated(out) ? salesSection(out) : ''}<details class="qs-fold rs-all" id="rvAllDetail" ${state.rev.detailOpen ? 'open' : ''}><summary>전체 항목 상세 — 등급·항목별 / 회사별 / 자료 비교 표</summary><div>${issuesSection(out)}</div></details>`
+      : `${firmRelated(rv) ? firmSection(rv) : ''}${salesRelated(out) ? salesSection(out) : ''}${issuesSection(out)}`}${filesFold(out)}`;
   if ($('revXlsx')) $('revXlsx').disabled = false;
 }
 
