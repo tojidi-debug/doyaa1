@@ -42,6 +42,18 @@
 .co-kpi.co-lv0 { background: #fff3a3; border-color: #e6cf4a; } .co-kpi.co-lv1 { background: #fffbe0; border-color: #efe3a0; }
 /* 찾기 한 칸(회계법인 · 회사) */
 .rv-bar .all-q { width: min(260px, 100%); }
-#allHits { margin: 4px 0 8px; max-height: 420px; }
+#allHits { margin: 4px 0 8px; max-height: none; }
 .co-t td.co-act { width: 1%; white-space: nowrap; text-align: right; }
 .co-bk { margin: 4px 0; min-width: 0; } .co-bk td { padding: 4px 8px; }
+.co-unit { margin: 6px 2px 2px; text-align: right; font-size: 11.5px; color: var(--qs-soft); }
+.co-pager { display: inline-flex; gap: 3px; margin-left: 8px; vertical-align: middle; }
+.co-pager button { min-width: 26px; height: 24px; border: 1px solid #c9d8e5; border-radius: 6px; background: #fff; font-size: 12px; cursor: pointer; }
+.co-pager button.is-on { background: var(--qs-navy); color: #fff; border-color: var(--qs-navy); }
+/* 심의안/조서 작성 — 종류 고르기 */
+body[data-jo="choose"] #tab-ws, body[data-jo="co"] #tab-ws { display: none !important; }
+.jo-pane { padding-bottom: 0; }
+.jo-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.jo-choice { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border: 1px solid #c9d8e5; border-radius: 12px; background: #fff; text-align: left; cursor: pointer; }
+.jo-choice b { font-size: 15px; color: var(--qs-navy); } .jo-choice span { font-size: 12.5px; color: var(--qs-soft); }
+.jo-choice:hover { border-color: var(--qs-navy); background: #f6f9fd; }
+.jo-bar { display: flex; align-items: center; gap: 8px; justify-content: flex-end; padding: 6px 2px; }

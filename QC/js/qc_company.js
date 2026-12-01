@@ -13,7 +13,8 @@ const MAX = 20;
 const py = (fn, args) => window.QcStatic.sample(fn, args).then((o) => { if (o && o.error) { const d = o.error.detail; throw new Error(typeof d === 'string' ? d : (d && d.message) || '처리하지 못했습니다.'); } return o; });
 const b2u = (b64) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
 const bizFmt = (b) => { b = String(b || '').replace(/\D/g, ''); return b.length === 10 ? `${b.slice(0, 3)}-${b.slice(3, 5)}-${b.slice(5)}` : b; };
-const n0 = (v) => (v == null || v === '' ? '' : Number(v).toLocaleString('ko-KR', { maximumFractionDigits: Math.abs(v) < 10 ? 1 : 0 }));
+const n0 = (v) => (v == null || v === '' || Number.isNaN(Number(v)) ? '' : Math.round(Number(v)).toLocaleString('ko-KR'));   // 백만원 반올림 — 소수점 없이(사용자 지정 2026-12-01)
+const UNIT = '<p class="co-unit">(단위: 백만원)</p>';
 const nk = (s) => String(s || '').replace(/주식회사|유한회사|\(주\)|㈜|\(유\)|[\s.,·()]/g, '').toLowerCase();
 const today = () => new Date().toISOString().slice(0, 10);
 const LAST = new Date().getFullYear() - 1;
@@ -81,8 +82,8 @@ async function loadIndex() {
     A.firmKey = A.firms.map((f) => `${fk(f[0])}|${fk(f[1])}`);
     return A;
   }).catch(() => null);
-  st.audData = await st.aud;
-  return [await st.corps, await st.mat, st.audData];
+  st.audData = await st.aud; st.matData = await st.mat;
+  return [await st.corps, st.matData, st.audData];
 }
 
 /* ── 찾기(회계법인 · 회사 한 칸) · 바구니 ── */
@@ -96,24 +97,82 @@ async function search() {
   /* 회계법인 — 전자공시 회계법인 목록(사업보고서) + 수임신고 DB(수임 회사·연속감사) */
   const firms = digitsOnly || !qf ? [] : fl.filter((f) => fk(f.corp_name).includes(qf)).sort((x, y) => x.corp_name.length - y.corp_name.length).slice(0, 8);
   const audOf = (name) => { if (!aud) return []; const k = fk(name); return aud.firms.map((f, i) => [f, i]).filter(([f]) => fk(f[0]) === k || f[1] === k).map(([, i]) => i); };
-  /* 회사 */
+  /* 회사 — 여러 개는 , ; 빈 칸으로 구분(한 낱말 회사명이 대부분이라 빈 칸도 나눔) */
+  const toks = q.split(/[,;\n]+|\s+/).map((x) => x.trim()).filter(Boolean);
   const out = new Map();
   const bizOf = (cc) => { const j = mat ? st.matByCorp.get(cc) : null; return j != null ? mat.co[j][2] : ''; };
-  if (dg.length === 10 && mat) mat.co.forEach((c) => { if (c[2] === dg) out.set(c[0], { corp_code: c[0], name: c[1], biz: c[2] }); });
-  for (const [cc, nm, sc] of corps) {
-    if (out.size >= 30) break;
-    if ((dg.length === 8 && cc === dg) || (dg.length === 6 && sc === dg) || (!digitsOnly && qn.length >= 2 && nk(nm).includes(qn) && !/회계법인$/.test(nm))) out.set(cc, { corp_code: cc, name: nm, stock: sc, biz: bizOf(cc) });
+  for (const tk of toks.length ? toks : [q]) {
+    const d = tk.replace(/\D/g, ''), n = nk(tk), only = /^[\d-]+$/.test(tk); let k = 0;
+    if (d.length === 10 && mat) mat.co.forEach((c) => { if (c[2] === d) { out.set(c[0], { corp_code: c[0], name: c[1], biz: c[2] }); k += 1; } });
+    for (const [cc, nm, sc] of corps) {
+      if (k >= 12 || out.size >= 40) break;
+      if ((d.length === 8 && cc === d) || (d.length === 6 && sc === d) || (!only && n.length >= 2 && nk(nm).includes(n) && !/회계법인$/.test(nm))) {
+        if (!out.has(cc)) { out.set(cc, { corp_code: cc, name: nm, stock: sc, biz: bizOf(cc) }); k += 1; }
+      }
+    }
   }
-  const list = [...out.values()].sort((a, b) => (nk(a.name) === qn ? -1 : 0) - (nk(b.name) === qn ? -1 : 0) || a.name.length - b.name.length);
+  const exact = new Set(toks.map(nk));
+  const list = [...out.values()].sort((a, b) => (exact.has(nk(a.name)) ? -1 : 0) - (exact.has(nk(b.name)) ? -1 : 0) || a.name.localeCompare(b.name, 'ko'));
   const firmHtml = firms.length ? `<p class="co-h">회계법인 ${firms.length}곳 <span class="qs-muted">— [선택]을 누르면 위 칸에 법인과 회계법인사업보고서가 잡힙니다(제출자료 대사·연속감사)</span></p>
     <table class="rs-table co-t"><tbody>${firms.map((f) => { const ids = audOf(f.corp_name); const n = ids.length ? new Set(ids.flatMap((i) => (aud.firmRows.get(i) || []).map((k) => aud.m[k][0]))).size : 0; const v = ids.length ? aud.hits.filter((h) => h[4] === 0 && h[10].some((x) => ids.includes(x))).length : 0;
       return `<tr><td><b>${esc(f.corp_name)}</b> <span class="qs-muted">${esc(f.corp_code)}</span></td><td>${n ? `비등록 수임 ${n.toLocaleString('ko-KR')}곳` : '<span class="qs-muted">수임신고 DB 없음(등록법인 등)</span>'}${v ? ` · <span class="gr gr-상">위반 ${v}</span>` : ''}</td>
         <td class="co-act"><button type="button" class="qs-btn co-mini qs-primary" data-pickfirm="${esc(f.corp_name)}">선택 — 사업보고서</button>${ids.length ? ` <button type="button" class="qs-btn co-mini" data-firm="${ids[0]}">수임 회사 보기</button>` : ''}</td></tr>`; }).join('')}</tbody></table>` : '';
-  const coHtml = list.length ? `<p class="co-h">회사 ${list.length}곳${list.length >= 30 ? ' <span class="qs-muted">(30곳까지 — 더 좁혀 주세요)</span>' : ''} <span class="qs-muted">— 체크하면 아래 「고른 회사」에 담깁니다</span></p>
-    <table class="rs-table co-t"><thead><tr><th style="width:28px"></th><th>회사명</th><th>사업자번호</th><th>상장</th><th>최근 감사보고서</th><th>연속감사</th></tr></thead><tbody>${list.map((c) => `<tr><td><input type="checkbox" data-add='${esc(JSON.stringify(c))}' ${st.basket.has(keyOf(c)) ? 'checked' : ''} aria-label="고르기"></td><td>${esc(c.name)}</td><td>${esc(bizFmt(c.biz))}</td><td>${c.stock ? `<span class="gr gr-하">${esc(c.stock)}</span>` : ''}</td><td data-lr="${esc(c.corp_code)}"><span class="qs-muted">…</span></td><td>${lvChip(rotLevel(c.biz))}</td></tr>`).join('')}</tbody></table>` : '';
+  const coHtml = list.length ? `<p class="co-h">회사 ${list.length}곳${list.length >= 40 ? ' <span class="qs-muted">(40곳까지 — 더 좁혀 주세요)</span>' : ''} <span class="qs-muted">— 체크하면 아래 「고른 회사」에 담깁니다 · 감사보고서는 아래 목록(최근 10개 사업연도)</span></p>
+    <table class="rs-table co-t"><thead><tr><th style="width:28px"></th><th>회사명</th><th>사업자번호</th><th>상장</th><th class="num">감사보고서</th><th>연속감사</th></tr></thead><tbody>${list.map((c) => `<tr><td><input type="checkbox" data-add='${esc(JSON.stringify(c))}' ${st.basket.has(keyOf(c)) ? 'checked' : ''} aria-label="고르기"></td><td>${esc(c.name)}</td><td>${esc(bizFmt(c.biz))}</td><td>${c.stock ? `<span class="gr gr-하">${esc(c.stock)}</span>` : ''}</td><td class="num" data-rc="${esc(c.corp_code)}"><span class="qs-muted">…</span></td><td>${lvChip(rotLevel(c.biz))}</td></tr>`).join('')}</tbody></table>
+    <div id="repList"></div>` : '';
   box.innerHTML = (firmHtml + coHtml || `<p class="qs-muted co-h">「${esc(q)}」에 맞는 회계법인·회사가 없습니다.</p>`) + '<p class="co-h"><button type="button" class="qs-btn co-mini" data-hide>닫기</button></p>';
   if (firms.length === 1 && !list.length) pickFirm(firms[0].corp_name, true);
-  fillLatest(list.slice(0, 12).map((c) => c.corp_code));
+  repList(list.slice(0, 15));
+}
+/* 찾은 회사들의 감사보고서 — 최근 10개 사업연도 · 10개씩 쪽 · 회사명순/날짜순/결산연도순 · 감사보수·중요성(백만원) */
+const RL = { rows: [], page: 0, sort: 'date', dir: -1 };
+const ALLREP = new Map();
+async function allReports(cc) {
+  if (!ALLREP.has(cc)) ALLREP.set(cc, reports(cc, LAST - 9, LAST + 1).catch(() => []));
+  return ALLREP.get(cc);
+}
+async function repList(cos) {
+  const host = $('repList'); if (!host) return;
+  host.innerHTML = '<p class="qs-muted co-h">감사보고서 목록을 받는 중…</p>';
+  RL.rows = []; RL.page = 0;
+  for (const c of cos) {
+    const l = await allReports(c.corp_code);
+    document.querySelectorAll(`[data-rc="${c.corp_code}"]`).forEach((td) => { td.textContent = l.length ? `${l.length}건` : '없음'; });
+    for (const r of l) {
+      const f = feeOf(c.biz, r.fy, r.kind), m = matOf(c.corp_code, c.biz, r.fy, r.kind);
+      RL.rows.push({ ...r, co: c.name, cc: c.corp_code, biz: c.biz, fee: f ? f.fee : null, overall: m ? m.overall : null, perf: m ? m.perf : null });
+    }
+    drawRepList();
+  }
+  if (!RL.rows.length) host.innerHTML = '<p class="qs-muted co-h">최근 10개 사업연도 감사보고서가 없습니다.</p>';
+}
+function drawRepList() {
+  const host = $('repList'); if (!host || !RL.rows.length) return;
+  const key = { name: (r) => r.co, date: (r) => r.date, fy: (r) => r.fy }[RL.sort];
+  const rows = RL.rows.slice().sort((a, b) => { const x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : 0) * (RL.sort === 'name' ? 1 : RL.dir) || (b.date < a.date ? -1 : 1); });
+  const pages = Math.ceil(rows.length / 10); RL.page = Math.min(RL.page, pages - 1);
+  const seg = `<div class="seg co-seg" role="group" aria-label="정렬">${[['name', '회사명순'], ['date', '날짜순'], ['fy', '결산연도순']].map(([k, t]) => `<button type="button" data-rsort="${k}" aria-pressed="${RL.sort === k}">${t}</button>`).join('')}</div>`;
+  const pager = pages > 1 ? `<span class="co-pager">${Array.from({ length: pages }, (_, i) => `<button type="button" data-rpage="${i}" class="${i === RL.page ? 'is-on' : ''}">${i + 1}</button>`).join('')}</span>` : '';
+  host.innerHTML = `<p class="co-h">감사보고서 ${rows.length}건 ${seg} ${pager}</p>${UNIT}
+    <table class="rs-table co-t"><thead><tr><th>회사명</th><th>결산연도</th><th>구분</th><th>감사보고서</th><th>접수일</th><th>감사인</th><th class="num">감사보수</th><th class="num">전체 중요성</th><th class="num">수행 중요성</th></tr></thead><tbody>${rows.slice(RL.page * 10, RL.page * 10 + 10).map((r) => `<tr><td>${esc(r.co)}</td><td>${r.fy}</td><td>${r.kind}</td><td><a href="https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${r.rcept_no}" target="_blank" rel="noopener">${esc(r.name)}</a></td><td>${r.date}</td><td title="${esc(r.auditor)}">${esc(r.auditor)}</td><td class="num">${n0(r.fee)}</td><td class="num">${n0(r.overall)}</td><td class="num">${n0(r.perf)}</td></tr>`).join('')}</tbody></table>
+    <p class="qs-muted co-h">감사보수: 한공회 수임신고 보수총액 · 중요성: 감사인 중요성 원장 — 자료가 없는 해는 빈칸</p>`;
+}
+document.addEventListener('click', (e) => {
+  const s2 = e.target.closest('[data-rsort]'); if (s2) { const k = s2.dataset.rsort; RL.dir = RL.sort === k ? -RL.dir : -1; RL.sort = k; RL.page = 0; drawRepList(); return; }
+  const pg = e.target.closest('[data-rpage]'); if (pg) { RL.page = Number(pg.dataset.rpage); drawRepList(); }
+});
+/* 감사보고서 당시 감사보수(수임신고 — 모든 회계법인) · 감사인 중요성(중요성 원장) — 백만원 */
+function feeOf(biz, fy, kind) {
+  const A = st.audData; if (!A || !A.fee || !biz) return null;
+  if (!A.feeMap) { A.feeMap = new Map(); for (const r of A.fee.rows) A.feeMap.set(`${r[0]}|${r[1]}|${r[2]}`, r); }
+  const r = A.feeMap.get(`${String(biz).replace(/\D/g, '')}|${fy}|${kind === '연결' ? 1 : 0}`) || (kind === '연결' ? null : null);
+  return r ? { fee: r[3], hours: r[4], firm: A.fee.firms[r[5]] } : null;
+}
+function matOf(cc, biz, fy, kind) {
+  const M = st.matData; if (!M) return null;
+  const j = (cc ? st.matByCorp.get(cc) : null) ?? (biz ? M.byBiz.get(String(biz).replace(/\D/g, '')) : null); if (j == null) return null;
+  const r = (M.byCo.get(j) || []).filter((x) => Math.floor(x[1] / 10000) === Number(fy) && x[2] === (kind === '연결' ? 1 : 0)).sort((a, b) => b[1] - a[1])[0];
+  return r ? { overall: r[4] == null ? null : r[4] / 1000, perf: r[5] == null ? null : r[5] / 1000 } : null;
 }
 /* 회사의 최근 감사보고서(전자공시 — 연결·개별 중 가장 최근) */
 const LATEST = new Map();
@@ -127,9 +186,13 @@ async function latestReport(cc) {
   })());
   return LATEST.get(cc);
 }
-const lrHtml = (r) => (r ? `<a href="https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${r.rcept_no}" target="_blank" rel="noopener" title="${esc(r.flr || '')}">${esc(r.name)}</a> <span class="qs-muted">${r.date.replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3')} · ${esc(r.flr || '')}</span>` : '<span class="qs-muted">최근 3년 감사보고서 없음</span>');
+const lrHtml = (r, c) => { if (!r) return '<span class="qs-muted">최근 3년 감사보고서 없음</span>';
+  const m = REPORT.exec(r.name), fy = m ? Number(m[2]) : null, kind = m && m[1] ? '연결' : '개별';
+  const f = c && fy ? feeOf(c.biz, fy, kind) : null, mt = c && fy ? matOf(c.corp_code, c.biz, fy, kind) : null;
+  return `<a href="https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${r.rcept_no}" target="_blank" rel="noopener" title="${esc(r.flr || '')}">${esc(r.name)}</a> <span class="qs-muted">${r.date.replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3')} · ${esc(r.flr || '')}</span>`
+    + (c ? ` · 감사보수 <b>${n0(f && f.fee) || '–'}</b> · 중요성 <b>${n0(mt && mt.overall) || '–'}</b>` : ''); };
 async function fillLatest(ccs) {
-  for (const cc of ccs) { const r = await latestReport(cc); document.querySelectorAll(`[data-lr="${cc}"]`).forEach((td) => { td.innerHTML = lrHtml(r); }); }
+  for (const cc of ccs) { const r = await latestReport(cc); const c = [...st.basket.values()].find((x) => x.corp_code === cc); document.querySelectorAll(`[data-lr="${cc}"]`).forEach((td) => { td.innerHTML = lrHtml(r, c); }); }
 }
 /* 회계법인 [선택] — 숨겨 둔 예전 회계법인 칸(qc_sample.js)으로 찾기 → 법인·사업보고서 목록이 위 막대에 잡힌다 */
 function pickFirm(name, quiet) {
@@ -167,7 +230,7 @@ function remove(k) { st.basket.delete(k); st.res.delete(k); chips(); document.qu
 function chips() {
   $('coN').textContent = st.basket.size;
   const l = [...st.basket.values()];
-  $('coBasket').innerHTML = l.length ? `<table class="rs-table co-t co-bk"><tbody>${l.map((c) => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(bizFmt(c.biz))}</td><td data-lr="${esc(c.corp_code)}">${c.corp_code ? '<span class="qs-muted">…</span>' : '<span class="qs-muted">전자공시 고유번호 없음</span>'}</td><td>${lvChip(rotLevel(c.biz))}</td><td class="co-act"><button type="button" class="qs-btn co-mini" data-rm="${esc(keyOf(c))}" aria-label="빼기">⨯</button></td></tr>`).join('')}</tbody></table>` : '';
+  $('coBasket').innerHTML = l.length ? `${UNIT}<table class="rs-table co-t co-bk"><tbody>${l.map((c) => `<tr><td><b>${esc(c.name)}</b></td><td>${esc(bizFmt(c.biz))}</td><td data-lr="${esc(c.corp_code)}">${c.corp_code ? '<span class="qs-muted">…</span>' : '<span class="qs-muted">전자공시 고유번호 없음</span>'}</td><td>${lvChip(rotLevel(c.biz))}</td><td class="co-act"><button type="button" class="qs-btn co-mini" data-rm="${esc(keyOf(c))}" aria-label="빼기">⨯</button></td></tr>`).join('')}</tbody></table>` : '';
   fillLatest(l.map((c) => c.corp_code).filter(Boolean));
   if (window.QcRecon && window.QcRecon.refresh) window.QcRecon.refresh();
 }
@@ -312,7 +375,7 @@ function render() {
   const rows = [...st.res.values()].map((R) => { const s = R.summary || {};
     return `<tr class="rs-row${st.cur === R.key ? ' cur' : ''}" data-co="${esc(R.key)}"><td><b>${esc(R.name)}</b>${R.errors.length ? ` <span class="gr gr-중" title="${esc(R.errors.join('\n'))}">확인 ${R.errors.length}</span>` : ''}</td><td>${esc(bizFmt(R.biz))}</td><td title="${esc(s.auditor)}">${esc(s.auditor)}</td><td>${s.fy || ''}</td>
       <td class="num">${R.reports.length}</td><td class="num">${n0(s.assets)}</td><td class="num">${n0(s.borrow)}</td><td class="num">${n0(s.bank)}</td><td>${R.audit && R.audit.hits.length ? lvChip(Math.min(...R.audit.hits.map((h) => h.lv))) : ''}</td><td>${vchip(s.recon)}${R.credit && R.credit.note ? ` <span class="qs-muted" title="${esc(R.credit.note)}">신용 ✕</span>` : ''}</td></tr>`; }).join('');
-  o.innerHTML = `<section class="qs-card rs-card" id="secCo"><div class="qs-card-head"><h2>회사 조회 <span class="qs-muted">— ${st.res.size}개 회사 · 금액 백만원 · 줄을 누르면 아래에 자세히</span></h2></div>
+  o.innerHTML = `<section class="qs-card rs-card" id="secCo"><div class="qs-card-head"><h2>회사 조회 <span class="qs-muted">— ${st.res.size}개 회사 · 줄을 누르면 아래에 자세히</span></h2></div>${UNIT}
     <div class="co-wrap"><table class="rs-table co-t"><thead><tr><th>회사</th><th>사업자번호</th><th>최근 감사인</th><th>최근 결산</th><th class="num">감사보고서</th><th class="num">자산총계</th><th class="num">차입금</th><th class="num">은행 대출채권</th><th>연속감사</th><th>대사</th></tr></thead><tbody>${rows}</tbody></table></div></section>
     <section id="coDet"></section>`;
   if (st.cur && st.res.has(st.cur)) detail();
@@ -333,10 +396,10 @@ function subHtml(R, sub) {
     const a = R.audit;
     body = !a ? '<p class="qs-muted">수임신고 DB(비등록회계법인 수임분)에 이 회사가 없습니다 — 등록회계법인만 감사했거나 사업자번호를 몰라 찾지 못한 경우입니다.</p>'
       : (a.hits.length ? `<ul class="co-hl">${a.hits.map((h) => `<li class="co-lv${h.lv}"><b>${h.level}</b> ${esc(h.partner)}(${esc(h.reg)}) · ${esc(h.cls)} · 연속 ${h.run}년 · ${esc(h.years)} — ${esc(h.remark || h.rule)}</li>`).join('')}</ul>` : '<p class="qs-muted">동일 이사 연속감사 위반·임박 없음</p>')
-        + `<div class="co-wrap co-scroll"><table class="rs-table co-t"><thead><tr><th>사업연도</th><th>감사구분</th><th>감사인(수임 당시)</th><th>이사(등록번호)</th><th>구분</th><th class="num">자산</th><th class="num">보수</th><th class="num">시간</th></tr></thead><tbody>${a.rows.map((r) => `<tr><td>${r.fy}</td><td>${r.kind}</td><td>${esc(r.firm)}${fk(r.firm) !== r.now ? ` <span class="qs-muted">→ 지금 ${esc(r.now)}</span>` : ''}</td><td>${esc(r.partner)} <span class="qs-muted">${esc(r.reg)}</span></td><td>${r.cls}</td><td class="num">${n0(r.assets)}</td><td class="num">${n0(r.fee)}</td><td class="num">${n0(r.hours)}</td></tr>`).join('')}</tbody></table></div><p class="qs-muted">비등록회계법인 수임신고(한공회) · 금액 백만원 · 노랑 = 명백 위반, 연노랑 = 위반 가능(법인 상호변경·합병·분할·이사의 법인 이동)</p>`;
+        + `${UNIT}<div class="co-wrap co-scroll"><table class="rs-table co-t"><thead><tr><th>사업연도</th><th>감사구분</th><th>감사인(수임 당시)</th><th>이사(등록번호)</th><th>구분</th><th class="num">자산</th><th class="num">보수</th><th class="num">시간</th></tr></thead><tbody>${a.rows.map((r) => `<tr><td>${r.fy}</td><td>${r.kind}</td><td>${esc(r.firm)}${fk(r.firm) !== r.now ? ` <span class="qs-muted">→ 지금 ${esc(r.now)}</span>` : ''}</td><td>${esc(r.partner)} <span class="qs-muted">${esc(r.reg)}</span></td><td>${r.cls}</td><td class="num">${n0(r.assets)}</td><td class="num">${n0(r.fee)}</td><td class="num">${n0(r.hours)}</td></tr>`).join('')}</tbody></table></div><p class="qs-muted">비등록회계법인 수임신고(한공회) · 노랑 = 명백 위반, 연노랑 = 위반 가능(법인 상호변경·합병·분할·이사의 법인 이동)</p>`;
   }
   if (sub === 'rep') {
-    body = R.reports.length ? `<table class="rs-table co-t"><thead><tr><th>결산연도</th><th>구분</th><th>보고서</th><th>접수일</th><th>감사인(제출인)</th><th></th></tr></thead><tbody>${R.reports.map((r) => `<tr><td>${r.fy}</td><td>${r.kind}</td><td><a href="https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${r.rcept_no}" target="_blank" rel="noopener">${esc(r.name)}</a></td><td>${r.date}</td><td>${esc(r.auditor)}</td><td><button type="button" class="qs-btn co-mini" data-pdf="${r.rcept_no}" data-fy="${r.fy}" data-kind="${r.kind}">PDF</button></td></tr>`).join('')}</tbody></table>` : '<p class="qs-muted">이 기간의 감사보고서가 없습니다.</p>';
+    body = R.reports.length ? `${UNIT}<table class="rs-table co-t"><thead><tr><th>결산연도</th><th>구분</th><th>보고서</th><th>접수일</th><th>감사인(제출인)</th><th class="num">감사보수</th><th class="num">전체 중요성</th><th class="num">수행 중요성</th><th></th></tr></thead><tbody>${R.reports.map((r) => { const f = feeOf(R.biz, r.fy, r.kind), m = matOf(R.corp_code, R.biz, r.fy, r.kind); return `<tr><td>${r.fy}</td><td>${r.kind}</td><td><a href="https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${r.rcept_no}" target="_blank" rel="noopener">${esc(r.name)}</a></td><td>${r.date}</td><td>${esc(r.auditor)}</td><td class="num">${n0(f && f.fee)}</td><td class="num">${n0(m && m.overall)}</td><td class="num">${n0(m && m.perf)}</td><td><button type="button" class="qs-btn co-mini" data-pdf="${r.rcept_no}" data-fy="${r.fy}" data-kind="${r.kind}">PDF</button></td></tr>`; }).join('')}</tbody></table>` : '<p class="qs-muted">이 기간의 감사보고서가 없습니다.</p>';
   }
   if (sub === 'fin') {
     const byKind = ['개별', '연결'].map((kd) => [kd, R.fin.filter((f) => f.kind === kd).sort((a, b) => a.fy - b.fy)]).filter(([, l]) => l.length);
@@ -349,9 +412,10 @@ function subHtml(R, sub) {
         return `<h3 class="qs-sub">${kd} ${{ bs: '재무상태표', pl: '손익계산서', cf: '현금흐름표' }[s]}</h3><div class="co-wrap co-scroll"><table class="rs-table co-t"><thead><tr><th>계정</th>${years.map((y) => `<th class="num">${y}</th>`).join('')}</tr></thead><tbody>${[...acc.entries()].map(([k, v]) => `<tr><td title="${esc(k)}">${esc(k)}</td>${years.map((y) => `<td class="num">${n0(v[y])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
       }).join('') + `<p class="qs-muted">주석 표 ${l.reduce((a, f) => a + (f.notes || []).length, 0)}개는 엑셀 「주석」 시트에 있습니다.</p>`;
     }).join('') || '<p class="qs-muted">읽은 재무제표가 없습니다.</p>';
+    if (R.fin.length) body = UNIT + body;
   }
   if (sub === 'mat') {
-    body = R.materiality.length ? `<table class="rs-table co-t"><thead><tr><th>결산일</th><th>구분</th><th>감사인</th><th class="num">전체</th><th class="num">수행</th><th class="num">특정</th></tr></thead><tbody>${R.materiality.map((m) => `<tr><td>${m.end}</td><td>${m.kind}</td><td>${esc(m.auditor)}</td><td class="num">${n0(m.overall)}</td><td class="num">${n0(m.perf)}</td><td class="num">${n0(m.spec)}</td></tr>`).join('')}</tbody></table>` : '<p class="qs-muted">중요성 원장에 자료가 없습니다.</p>';
+    body = R.materiality.length ? `${UNIT}<table class="rs-table co-t"><thead><tr><th>결산일</th><th>구분</th><th>감사인</th><th class="num">전체</th><th class="num">수행</th><th class="num">특정</th></tr></thead><tbody>${R.materiality.map((m) => `<tr><td>${m.end}</td><td>${m.kind}</td><td>${esc(m.auditor)}</td><td class="num">${n0(m.overall)}</td><td class="num">${n0(m.perf)}</td><td class="num">${n0(m.spec)}</td></tr>`).join('')}</tbody></table>` : '<p class="qs-muted">중요성 원장에 자료가 없습니다.</p>';
   }
   if (sub === 'cr') {
     const c = R.credit;
@@ -359,12 +423,12 @@ function subHtml(R, sub) {
     else if (!c.summary) body = `<p class="qs-warn">${esc(c.note || '자료 없음')} — <a href="./creport/" target="_blank" rel="noopener">신용정보 조회 화면</a></p>`;
     else {
       const s = c.summary;
-      body = `<div class="co-kpis">${[['은행계', s.은행계], ['비은행계', s.비은행계], ['대출채권계', c.loans], ['한도', s.한도], ['담보', s.담보], ['법인채무보증', s.법인채무보증]].map(([k, v]) => `<div class="co-kpi"><b>${n0(v)}</b><span>${k}</span></div>`).join('')}</div><p class="qs-muted">기준일 ${esc(c.inq)} · 백만원</p>`
+      body = `<div class="co-kpis">${[['은행계', s.은행계], ['비은행계', s.비은행계], ['대출채권계', c.loans], ['한도', s.한도], ['담보', s.담보], ['법인채무보증', s.법인채무보증]].map(([k, v]) => `<div class="co-kpi"><b>${n0(v)}</b><span>${k}</span></div>`).join('')}</div><p class="qs-muted">기준일 ${esc(c.inq)}</p>${UNIT}`
         + (c.sections || []).map((x) => `<h3 class="qs-sub">${esc(x.name)}</h3><div class="co-wrap"><table class="rs-table co-t"><thead><tr><th>구분</th>${x.cols.map((h) => `<th class="num" title="${esc(h)}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${x.rows.map(([g, v]) => `<tr><td>${esc(g)}</td>${v.map((n) => `<td class="num">${n0(n)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`).join('');
     }
   }
   if (sub === 'rc') {
-    body = R.recon.length ? `<table class="rs-table co-t"><thead><tr><th>항목</th><th>감사보고서(전자공시)</th><th>은행연합회</th><th class="num">차이</th><th>판정</th><th>설명</th></tr></thead><tbody>${R.recon.map((x) => `<tr><td>${esc(x.item)}</td><td class="${typeof x.a === 'number' ? 'num' : ''}">${typeof x.a === 'number' ? n0(x.a) : esc(x.a || '')}</td><td class="${typeof x.b === 'number' ? 'num' : ''}">${typeof x.b === 'number' ? n0(x.b) : esc(x.b || '')}</td><td class="num">${x.diff != null ? n0(x.diff) : ''}</td><td>${vchip(x.verdict)}</td><td class="co-note">${esc(x.note || '')}</td></tr>`).join('')}</tbody></table>`
+    body = R.recon.length ? `${UNIT}<table class="rs-table co-t"><thead><tr><th>항목</th><th>감사보고서(전자공시)</th><th>은행연합회</th><th class="num">차이</th><th>판정</th><th>설명</th></tr></thead><tbody>${R.recon.map((x) => `<tr><td>${esc(x.item)}</td><td class="${typeof x.a === 'number' ? 'num' : ''}">${typeof x.a === 'number' ? n0(x.a) : esc(x.a || '')}</td><td class="${typeof x.b === 'number' ? 'num' : ''}">${typeof x.b === 'number' ? n0(x.b) : esc(x.b || '')}</td><td class="num">${x.diff != null ? n0(x.diff) : ''}</td><td>${vchip(x.verdict)}</td><td class="co-note">${esc(x.note || '')}</td></tr>`).join('')}</tbody></table>`
       : '<p class="qs-muted">대사할 자료가 없습니다 — 은행연합회 조회와 감사보고서(개별)가 둘 다 있어야 합니다.</p>';
   }
   return body;
@@ -452,7 +516,7 @@ function cleanHtml(el) {
 }
 function coExportHtml() {
   if (!st.res.size) return '';
-  const sum = $('coOut').querySelector('table'); let h = `<h2>회사 조회 (${st.res.size}개 회사 · 백만원)</h2>${sum ? sum.outerHTML : ''}`;
+  const sum = $('coOut').querySelector('table'); let h = `<h2>회사 조회 (${st.res.size}개 회사)</h2>${UNIT}${sum ? sum.outerHTML : ''}`;
   for (const R of st.res.values()) {
     h += `<h2>${esc(R.name)} ${esc(bizFmt(R.biz))}</h2>`;
     for (const [k, t] of SUBS) { const b = subHtml(R, k); h += `<h3>${t}</h3>${b}`; }
@@ -509,6 +573,63 @@ function navLine() {
   nav.innerHTML = `<span class="qs-muted">결과</span> ${items.map(([id, t]) => `<a href="#" data-go="${id}">${t}</a>`).join('')}`;
 }
 document.addEventListener('click', (e) => { const a = e.target.closest('#allNav [data-go]'); if (a) { e.preventDefault(); $(a.dataset.go).scrollIntoView({ behavior: 'smooth', block: 'start' }); } });
+
+/* ── 「심의안/조서 작성」 — 회사를 골라 두었으면 먼저 종류를 고른다(일반심사 · 공개예정 · 품감 심의안). 회계법인만 찾았으면 품감 화면 그대로 ── */
+const JO = { kind: '' };
+const JO_KINDS = [['일반심사', '일반심사 조서', '고른 회사의 일반심사 조서(초안)'], ['공개예정 심사', '공개예정 심사조서', '고른 회사의 공개예정 심사조서(초안)'], ['품감', '품감 심의안(회계법인)', '감사인 감리 — 회계법인 조회·품질관리검토 심의안 초안(한글)']];
+function joPane() {
+  let m = $('tab-jo'); if (m) return m;
+  const ws = $('tab-ws'); if (!ws) return null;
+  m = document.createElement('main'); m.id = 'tab-jo'; m.className = 'qs-pane jo-pane'; m.dataset.tabs = 'draft'; m.hidden = true;
+  ws.parentNode.insertBefore(m, ws);
+  m.addEventListener('click', onJo);
+  return m;
+}
+function joDraw() {
+  const m = joPane(); if (!m) return;
+  const names = [...st.basket.values()].map((c) => c.name);
+  document.body.dataset.jo = !JO.kind ? 'choose' : JO.kind === '품감' ? '' : 'co';
+  if (!JO.kind) {
+    m.innerHTML = `<section class="qs-card jo-box"><div class="qs-card-head"><h2>무엇을 작성할까요?</h2><span class="qs-muted">고른 회사 ${names.length}곳: ${esc(names.slice(0, 6).join(', '))}${names.length > 6 ? ' 외' : ''}</span></div>
+      <div class="jo-choices">${JO_KINDS.map(([k, t, d]) => `<button type="button" class="jo-choice" data-jok="${k}"><b>${t}</b><span>${d}</span></button>`).join('')}</div></section>`;
+    return;
+  }
+  if (JO.kind === '품감') { m.innerHTML = `<div class="jo-bar"><span class="qs-muted">품감 심의안(회계법인) 작성</span> <button type="button" class="qs-btn co-mini" data-jok="">종류 바꾸기</button></div>`; return; }
+  const list = [...st.basket.values()]; const done = list.filter((c) => st.res.has(keyOf(c)));
+  m.innerHTML = `<section class="qs-card jo-box"><div class="qs-card-head"><h2>${JO.kind === '일반심사' ? '일반심사 조서' : '공개예정 심사조서'} 작성</h2><span class="qs-grow"></span><button type="button" class="qs-btn co-mini" data-jok="">종류 바꾸기</button></div>
+    ${list.length ? `<table class="rs-table co-t"><thead><tr><th>회사</th><th>사업자번호</th><th>조회</th></tr></thead><tbody>${list.map((c) => `<tr><td>${esc(c.name)}</td><td>${esc(bizFmt(c.biz))}</td><td>${st.res.has(keyOf(c)) ? '<span class="gr gr-하">조회됨</span>' : '<span class="qs-muted">아직 — [회사 조회 실행]</span>'}</td></tr>`).join('')}</tbody></table>`
+      : '<p class="qs-muted">「제출자료 대사(New)」 탭의 찾기 칸에서 회사를 먼저 골라 주세요.</p>'}
+    <div class="rv-bar jo-act">
+      <button type="button" class="qs-btn" data-joact="run" ${list.length && done.length < list.length ? '' : 'disabled'}>회사 조회 실행</button>
+      <button type="button" class="qs-btn qs-primary" data-joact="xlsx" ${done.length ? '' : 'disabled'}>조서 엑셀 받기</button>
+      <button type="button" class="qs-btn" disabled title="쓰시는 조서 한글(hwpx) 양식을 받으면 그 양식으로 채웁니다">한글(hwpx) — 양식 필요</button>
+      <span id="joState" class="qs-muted"></span></div>
+    <p class="qs-muted">조서(초안): 회사 개요 · 감사인·감사보고서(최근 10개 사업연도, 감사보수·중요성) · 재무 요약 · 은행연합회 대사 · 동일 이사 연속감사 · 확인 사항 — 회사마다 시트 하나, 금액 백만원(반올림)</p></section>`;
+}
+async function onJo(e) {
+  const k = e.target.closest('[data-jok]'); if (k) { JO.kind = k.dataset.jok; JO.auto = false; joDraw(); return; }   // 화면 전체(body)의 data-jo 와 이름이 겹치지 않게
+  const a = e.target.closest('[data-joact]'); if (!a) return;
+  if (a.dataset.joact === 'run') { a.disabled = true; $('joState').textContent = '조회 중…'; await runAll(); QcAll.sync(); joDraw(); return; }
+  if (a.dataset.joact === 'xlsx') {
+    const day = today(), kind = JO.kind;
+    const companies = [...st.basket.values()].map((c) => st.res.get(keyOf(c))).filter(Boolean).map((R) => {
+      const years = [...new Set(R.fin.filter((f) => f.kind === '개별').map((f) => f.fy))].sort((x, y) => y - x);
+      const fin_summary = years.map((fy) => { const f = R.fin.find((x) => x.kind === '개별' && x.fy === fy); const t = f.tables;
+        return { fy, assets: pick(t, 'bs', /^자산(총계|합계|총액)$/), liab: pick(t, 'bs', /^부채(총계|합계|총액)$/), equity: pick(t, 'bs', /^자본(총계|합계|총액)$/), sales: pick(t, 'pl', /^(매출액|영업수익|매출|수익)$/), ni: pick(t, 'pl', /^당기순(이익|손익|손실)/), borrow: f.borrow ? f.borrow.total : null }; });
+      const reports = R.reports.map((r) => { const f = feeOf(R.biz, r.fy, r.kind), m = matOf(R.corp_code, R.biz, r.fy, r.kind); return { ...r, fee: f ? f.fee : null, overall: m ? m.overall : null, perf: m ? m.perf : null }; });
+      return { name: R.name, biz: bizFmt(R.biz), corp_code: R.corp_code, overview: R.overview, reports, fin_summary, recon: R.recon, audit: R.audit };
+    });
+    try { await saveFile(`${kind === '일반심사' ? '일반심사' : '공개예정'}조서_${companies.length}개사_${day}.xlsx`, '.xlsx', '엑셀', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', async () => { const o = await py('jo_xlsx', [{ kind, made: day, companies }]); return new Blob([b2u(o.b64)], { type: o.type }); }); }
+    catch (err) { showAlert(err.message, { title: '조서 엑셀' }); }
+  }
+}
+document.addEventListener('qc:tab', (e) => {
+  if (e.detail !== 'draft') { document.body.dataset.jo = ''; return; }
+  if (JO.auto && st.basket.size) { JO.kind = ''; JO.auto = false; }   // 그 사이 회사를 골랐으면 다시 묻는다
+  if (!JO.kind && !st.basket.size) { JO.kind = '품감'; JO.auto = true; }   // 회계법인만 찾은 경우 — 품감 화면 그대로
+  joDraw(); const m = $('tab-jo'); if (m) m.hidden = false;
+});
+window.addEventListener('qc:reset', () => { JO.kind = ''; });
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
 /* 예전 주소 #co(회사 조회 탭) → 통합 화면의 회사 칸 */
