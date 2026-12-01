@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow, noarchive, noimageindex">
+<meta name="googlebot" content="noindex, nofollow">
+<meta name="ClaudeBot" content="noindex, nofollow">
+<meta name="color-scheme" content="light">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>[품감] DB 검색</title>
+<!-- 디자인은 [품감] 통합(QC/total.html)과 같은 파일을 그대로 쓴다(사용자 지정 2026-12-01) -->
+<link rel="stylesheet" href="../QC/css/font.css">
+<link rel="stylesheet" href="../QC/css/base.css">
+<link rel="stylesheet" href="../QC/css/ui.css">
+<link rel="stylesheet" href="../QC/css/review_case.css">
+<link rel="stylesheet" href="../QC/css/qc.css">
+<link rel="stylesheet" href="../QC/css/qc_sample.css">
+<link rel="stylesheet" href="../QC/css/qc_total.css">
+<style>
+  /* DB 검색만의 것 — 표시는 되도록 한 줄(넘치면 … · 마우스 오버) */
+  .db-bar .qs-input { width: min(420px, 100%); }
+  .db-bar select { height: 30px; }
+  .db-hint { font-size: 12px; color: var(--qs-soft); margin: 2px 0 0; }
+  .db-wrap { overflow-x: auto; }
+  .db-t { table-layout: auto; min-width: 640px; }
+  .db-t th, .db-t td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
+  .db-t td.num, .db-t th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .db-t th.grp { text-align: center; background: #e8eef6; color: var(--qs-navy); }
+  .db-t tr.db-click { cursor: pointer; }
+  .db-t tr.db-click:hover td { background: #f1f6fc; }
+  .db-t td.na { color: #b6c0cc; text-align: right; }
+  .db-a { color: var(--qs-primary-d); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+  .db-chg { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 6px; background: #fff4e0; color: #a35a00; font-size: 10.5px; font-weight: 700; }
+  .db-sec { margin: 14px 0 6px; font-size: 14px; color: var(--qs-navy); }
+  .db-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: #475569; margin: 0 0 8px; }
+  .db-meta b { color: var(--qs-navy); }
+  .db-yr { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+  .db-yr button { height: 26px; padding: 0 10px; border: 1px solid #c9d8e5; border-radius: 999px; background: #fff; font-size: 12px; cursor: pointer; }
+  .db-yr button.is-on { background: var(--qs-navy); border-color: var(--qs-navy); color: #fff; }
+  .db-empty { padding: 18px 4px; color: var(--qs-soft); }
+  @media (max-width: 640px) { .masthead-inner { flex-wrap: wrap; } .qs-tabs { flex-wrap: wrap; min-width: 0; } .db-bar .qs-input { width: 100%; } }
+</style>
+</head>
+<body data-mode="total">
+  <header class="masthead">
+    <div class="masthead-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">QC</span>
+        <div>
+          <h1>[품감] DB 검색</h1>
+          <p>AUDIT FIRM DATABASE · 감사인 · 회사 · 감사인 중요성</p>
+        </div>
+      </div>
+      <nav class="qs-tabs" role="tablist">
+        <button class="qs-tab is-on" type="button" aria-selected="true">감사인 중요성</button>
+        <button class="qs-tab" type="button" disabled title="수임신고 총괄(비등록회계법인)·동일 이사 연속감사 점검 — 자료를 받으면 붙입니다">수임신고 · 연속감사 (준비 중)</button>
+        <a class="qs-tab" href="../QC/total.html" title="[품감] 통합 화면으로">[품감] 통합</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="qs-pane">
+    <section class="qs-card rv-in">
+      <div class="qs-card-head">
+        <h2>감사인 중요성 검색</h2>
+        <span class="qs-muted">(회사명 · 사업자번호 · 고유번호 · 감사인(옛 이름 포함) — 금액 단위 백만원)</span>
+      </div>
+      <form id="f" class="rv-bar db-bar" autocomplete="off">
+        <input id="q" class="qs-input" maxlength="60" placeholder="예: 길인 · 가야개발 · 622-81-00022" aria-label="검색어">
+        <label>찾을 곳 <select id="k" class="qs-select"><option value="all">회사 · 감사인</option><option value="co">회사만</option><option value="firm">감사인만</option></select></label>
+        <button id="go" class="qs-btn qs-primary" type="submit" disabled>검색</button>
+        <span id="st" class="qs-muted">자료 불러오는 중…</span>
+      </form>
+      <p id="src" class="db-hint"></p>
+    </section>
+    <section id="list"></section>
+    <section id="detail"></section>
+  </main>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const norm = (s) => String(s || '').replace(/\(주\)|㈜|주식회사|\(유\)|유한회사|\(재\)|재단법인|\(사\)|사단법인|[\s\-.,·]/g, '').toLowerCase();
+  const fcore = (s) => norm(s).replace(/회계법인/g, '');
+  const bizFmt = (b) => (b && b.length === 10 ? `${b.slice(0, 3)}-${b.slice(3, 5)}-${b.slice(5)}` : b || '');
+  const ymd = (n) => { const s = String(n); return `${s.slice(0, 4)}.${s.slice(4, 6)}.${s.slice(6)}`; };
+  const mn = (v) => (v == null ? null : v / 1000);                          // 원장 천원 → 백만원
+  const fmt = (v) => { if (v == null) return ''; const a = Math.abs(v); return v.toLocaleString('ko-KR', { maximumFractionDigits: a >= 100 ? 0 : a >= 1 ? 1 : 3 }); };
+  const numTd = (v) => (v == null ? '<td class="na">–</td>' : `<td class="num">${fmt(mn(v))}</td>`);
+
+  let D = null, byCo = null, byFirm = null, coKey = null, firmKey = null;
+
+  async function load() {
+    try {
+      const r = await fetch('./materiality.json.gz', { cache: 'no-cache' });
+      if (!r.ok) throw new Error(`자료 파일을 받지 못했습니다(${r.status})`);
+      const buf = new Uint8Array(await r.arrayBuffer());
+      let txt;
+      if (buf[0] === 0x1f && buf[1] === 0x8b) {                     // 압축된 그대로 왔으면 브라우저에서 푼다(서버가 이미 풀어 보냈으면 그대로)
+        if (!('DecompressionStream' in window)) throw new Error('이 브라우저는 압축 풀기를 지원하지 않습니다 — 최신 크롬·엣지에서 열어 주세요');
+        txt = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+      } else txt = new TextDecoder().decode(buf);
+      D = JSON.parse(txt);
+    } catch (e) { $('st').textContent = String(e.message || e); return; }
+    byCo = new Map(); byFirm = new Map();
+    for (const row of D.m) {
+      if (!byCo.has(row[0])) byCo.set(row[0], []); byCo.get(row[0]).push(row);
+      if (!byFirm.has(row[3])) byFirm.set(row[3], []); byFirm.get(row[3]).push(row);
+    }
+    coKey = D.co.map((c) => norm(c[1]));
+    firmKey = D.firms.map((f, i) => `${fcore(f)}|${fcore(D.fx[i][1])}`);
+    const yrs = D.m.reduce((a, r) => [Math.min(a[0], r[1]), Math.max(a[1], r[1])], [99999999, 0]);
+    $('st').textContent = `회사 ${D.co.length.toLocaleString('ko-KR')}곳 · 감사인 ${D.firms.length}곳 · ${D.m.length.toLocaleString('ko-KR')}줄`;
+    $('src').textContent = `출처: ${D.src} · 결산일 ${ymd(yrs[0])} ~ ${ymd(yrs[1])} · ${D.note} · 만든 날 ${D.made}`;
+    $('go').disabled = false;
+    const h = decodeURIComponent((location.hash || '').slice(1));
+    if (h) { $('q').value = h; search(); } else $('q').focus();
+  }
+
+  const firmChip = (fi) => (D.fx[fi][0] ? '<span class="gr gr-하" title="현재 등록회계법인(같은 법인이 상호만 바뀐 경우 포함)">등록</span>' : '<span class="gr gr-중" title="비등록회계법인(수임 당시 기준)">비등록</span>');
+  const firmName = (fi) => `<span class="db-a" data-firm="${fi}" title="${esc(D.firms[fi])}${D.fx[fi][2] ? ' · ' + esc(D.fx[fi][2]) : ''}">${esc(D.firms[fi])}</span>`;
+
+  function search() {
+    if (!D) return;
+    const q = $('q').value.trim(), kind = $('k').value;
+    $('detail').innerHTML = '';
+    if (!q) { $('list').innerHTML = ''; return; }
+    history.replaceState(null, '', '#' + encodeURIComponent(q));
+    const qn = norm(q), qf = fcore(q), dg = q.replace(/\D/g, '');
+    const cos = [], firms = [];
+    if (kind !== 'firm') D.co.forEach((c, i) => {
+      if ((qn && coKey[i].includes(qn)) || (dg.length >= 3 && ((c[2] || '').startsWith(dg) || c[0] === dg.padStart(8, '0')))) cos.push(i);
+    });
+    if (kind !== 'co' && qf) D.firms.forEach((f, i) => { if (firmKey[i].includes(qf)) firms.push(i); });
+    if (cos.length === 1 && !firms.length) { $('list').innerHTML = ''; showCo(cos[0]); return; }
+    if (firms.length === 1 && !cos.length) { $('list').innerHTML = ''; showFirm(firms[0]); return; }
+    if (!cos.length && !firms.length) { $('list').innerHTML = `<section class="qs-card"><p class="db-empty">「${esc(q)}」에 맞는 회사·감사인이 없습니다.</p></section>`; return; }
+    let h = '';
+    if (firms.length) {
+      const rows = firms.map((fi) => { const l = byFirm.get(fi) || []; const ys = l.map((r) => r[1]); return { fi, n: new Set(l.map((r) => r[0])).size, a: Math.min(...ys), b: Math.max(...ys) }; }).sort((x, y) => y.n - x.n);
+      h += `<h3 class="db-sec">감사인 ${firms.length}곳</h3><div class="db-wrap"><table class="rs-table db-t"><thead><tr><th>감사인</th><th>구분</th><th>계보(합병·상호변경)</th><th class="num">감사한 회사</th><th>결산일</th></tr></thead><tbody>`
+        + rows.map((x) => `<tr class="db-click" data-firm="${x.fi}"><td><b>${esc(D.firms[x.fi])}</b></td><td>${firmChip(x.fi)}</td><td title="${esc(D.fx[x.fi][2])}">${esc(D.fx[x.fi][2]) || '<span class="qs-muted">–</span>'}</td><td class="num">${x.n.toLocaleString('ko-KR')}곳</td><td>${ymd(x.a)} ~ ${ymd(x.b)}</td></tr>`).join('')
+        + '</tbody></table></div>';
+    }
+    if (cos.length) {
+      const top = cos.slice(0, 300).map((ci) => { const l = (byCo.get(ci) || []).slice().sort((a, b) => b[1] - a[1]); const k = l.find((r) => r[2] === 0) || l[0]; return { ci, last: l[0], k }; });
+      h += `<h3 class="db-sec">회사 ${cos.length.toLocaleString('ko-KR')}곳${cos.length > 300 ? ' <span class="qs-muted">(앞 300곳만 — 검색어를 더 길게)</span>' : ''}</h3><div class="db-wrap"><table class="rs-table db-t"><thead><tr><th>회사명</th><th>사업자번호</th><th>최근 감사인</th><th>최근 결산일</th><th class="num">개별 전체 중요성</th></tr></thead><tbody>`
+        + top.map((x) => `<tr class="db-click" data-co="${x.ci}"><td><b title="${esc(D.co[x.ci][1])}">${esc(D.co[x.ci][1])}</b></td><td>${esc(bizFmt(D.co[x.ci][2]))}</td><td>${esc(D.firms[x.last[3]])} ${firmChip(x.last[3])}</td><td>${ymd(x.last[1])}</td>${numTd(x.k && x.k[4])}</tr>`).join('')
+        + '</tbody></table></div>';
+    }
+    $('list').innerHTML = `<section class="qs-card"><div class="qs-card-head"><h2>검색 결과</h2><span class="qs-muted">줄을 누르면 아래에 자세히 나옵니다</span></div>${h}</section>`;
+  }
+
+  /* 회사 — 결산일별 감사인과 개별·연결 중요성 */
+  function showCo(ci) {
+    const c = D.co[ci], l = byCo.get(ci) || [];
+    const per = new Map();
+    for (const r of l) { if (!per.has(r[1])) per.set(r[1], {}); per.get(r[1])[r[2]] = r; }
+    const ends = [...per.keys()].sort((a, b) => b - a);
+    let prevFirm = null;
+    const asc = ends.slice().reverse(), changed = new Set();
+    for (const e of asc) { const p = per.get(e), r = p[0] || p[1]; if (prevFirm != null && r[3] !== prevFirm) changed.add(e); prevFirm = r[3]; }
+    const body = ends.map((e) => {
+      const p = per.get(e), r = p[0] || p[1], s = p[0], t = p[1];
+      return `<tr><td>${ymd(e)}</td><td>${firmName(r[3])} ${firmChip(r[3])}${changed.has(e) ? '<span class="db-chg">감사인 변경</span>' : ''}</td>${numTd(s && s[4])}${numTd(s && s[5])}${numTd(s && s[6])}${numTd(t && t[4])}${numTd(t && t[5])}${numTd(t && t[6])}</tr>`;
+    }).join('');
+    const tsv = [['결산일', '감사인', '구분', '개별 전체', '개별 수행', '개별 특정', '연결 전체', '연결 수행', '연결 특정'].join('\t'),
+      ...ends.map((e) => { const p = per.get(e), r = p[0] || p[1], s = p[0] || [], t = p[1] || []; return [ymd(e), D.firms[r[3]], D.fx[r[3]][0] ? '등록' : '비등록', ...[s[4], s[5], s[6], t[4], t[5], t[6]].map((v) => (v == null ? '' : mn(v)))].join('\t'); })].join('\n');
+    card(`${esc(c[1])}`, `<div class="db-meta"><span>사업자번호 <b>${esc(bizFmt(c[2])) || '–'}</b></span><span>고유번호 <b>${esc(c[0])}</b></span><span>결산 ${ends.length}개 연도</span><span>감사인 ${new Set(l.map((r) => r[3])).size}곳</span></div>
+      <div class="db-wrap"><table class="rs-table db-t"><thead><tr><th rowspan="2">결산일</th><th rowspan="2">감사인</th><th class="grp" colspan="3">개별(별도) 중요성</th><th class="grp" colspan="3">연결 중요성</th></tr>
+      <tr><th class="num">전체</th><th class="num">수행</th><th class="num">특정</th><th class="num">전체</th><th class="num">수행</th><th class="num">특정</th></tr></thead><tbody>${body}</tbody></table></div>`, tsv, `중요성_${c[1]}`);
+  }
+
+  /* 감사인 — 결산 연도별로 감사한 회사와 중요성 */
+  function showFirm(fi, year) {
+    const l = byFirm.get(fi) || [], years = [...new Set(l.map((r) => Math.floor(r[1] / 10000)))].sort((a, b) => b - a);
+    const y = year === undefined ? years[0] : year;
+    const per = new Map();
+    for (const r of l) { if (y && Math.floor(r[1] / 10000) !== y) continue; const k = `${r[0]}|${r[1]}`; if (!per.has(k)) per.set(k, { ci: r[0], e: r[1] }); per.get(k)[r[2]] = r; }
+    const rows = [...per.values()].sort((a, b) => ((b[0] || b[1])[4] || 0) - ((a[0] || a[1])[4] || 0));
+    const yrBtn = `<div class="db-yr" role="group" aria-label="결산 연도">${years.map((v) => `<button type="button" data-fy="${v}" class="${v === y ? 'is-on' : ''}">${v}</button>`).join('')}<button type="button" data-fy="0" class="${!y ? 'is-on' : ''}">전체</button></div>`;
+    const body = rows.map((x) => `<tr><td><span class="db-a" data-co="${x.ci}" title="${esc(D.co[x.ci][1])}">${esc(D.co[x.ci][1])}</span></td><td>${esc(bizFmt(D.co[x.ci][2]))}</td><td>${ymd(x.e)}</td>${numTd(x[0] && x[0][4])}${numTd(x[0] && x[0][5])}${numTd(x[1] && x[1][4])}${numTd(x[1] && x[1][5])}</tr>`).join('');
+    const counts = years.map((v) => `${v}년 ${new Set(l.filter((r) => Math.floor(r[1] / 10000) === v).map((r) => r[0])).size}곳`).join(' · ');
+    const tsv = [['회사명', '사업자번호', '결산일', '개별 전체', '개별 수행', '연결 전체', '연결 수행'].join('\t'),
+      ...rows.map((x) => [D.co[x.ci][1], bizFmt(D.co[x.ci][2]), ymd(x.e), ...[x[0] && x[0][4], x[0] && x[0][5], x[1] && x[1][4], x[1] && x[1][5]].map((v) => (v == null ? '' : mn(v)))].join('\t'))].join('\n');
+    card(`${esc(D.firms[fi])} ${firmChip(fi)}`, `<div class="db-meta"><span>지금 이름 <b>${esc(D.fx[fi][1])}</b></span>${D.fx[fi][2] ? `<span>계보 <b>${esc(D.fx[fi][2])}</b></span>` : ''}<span>${counts}</span></div>
+      <div class="db-meta">${yrBtn}<span class="qs-muted">${rows.length.toLocaleString('ko-KR')}곳 · 개별 전체 중요성이 큰 순</span></div>
+      <div class="db-wrap"><table class="rs-table db-t"><thead><tr><th rowspan="2">회사명</th><th rowspan="2">사업자번호</th><th rowspan="2">결산일</th><th class="grp" colspan="2">개별(별도) 중요성</th><th class="grp" colspan="2">연결 중요성</th></tr>
+      <tr><th class="num">전체</th><th class="num">수행</th><th class="num">전체</th><th class="num">수행</th></tr></thead><tbody>${body || '<tr><td colspan="7" class="db-empty">자료 없음</td></tr>'}</tbody></table></div>`, tsv, `중요성_${D.firms[fi]}_${y || '전체'}`, fi);
+  }
+
+  const ICON_COPY = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg>';
+  const ICON_DOWN = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></svg>';
+  let cur = { tsv: '', name: '', fi: null };
+  function card(title, inner, tsv, name, fi = null) {
+    cur = { tsv, name, fi };
+    $('detail').innerHTML = `<section class="qs-card rv-sec rs-card"><div class="qs-card-head"><h2>${title}</h2><span class="qs-muted">금액 백만원(원장 천원에서 환산)</span><span class="qs-grow"></span>
+      <button type="button" class="rs-ic" data-act="copy" title="표를 복사 — 엑셀에 붙여넣기">${ICON_COPY}</button>
+      <button type="button" class="rs-ic" data-act="csv" title="CSV(엑셀) 내려받기">${ICON_DOWN}</button></div>${inner}</section>`;
+    $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-co],[data-firm],[data-fy],[data-act]'); if (!t) return;
+    if (t.dataset.fy !== undefined) { showFirm(cur.fi, Number(t.dataset.fy)); return; }
+    if (t.dataset.co !== undefined) { showCo(Number(t.dataset.co)); return; }
+    if (t.dataset.firm !== undefined) { showFirm(Number(t.dataset.firm)); return; }
+    if (t.dataset.act === 'copy') {
+      navigator.clipboard.writeText(cur.tsv).then(() => { t.title = '복사했습니다'; }).catch(() => alert('복사하지 못했습니다.'));
+    }
+    if (t.dataset.act === 'csv') {
+      const csv = cur.tsv.split('\n').map((l) => l.split('\t').map((v) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)).join(',')).join('\r\n');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿', csv], { type: 'text/csv' }));
+      a.download = `${cur.name.replace(/[\\/:*?"<>|]/g, '_')}.csv`; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    }
+  });
+  $('f').addEventListener('submit', (e) => { e.preventDefault(); search(); });
+  load();
+})();
+</script>
+</body>
+</html>
