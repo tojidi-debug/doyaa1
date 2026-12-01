@@ -41,6 +41,36 @@
   .db-t td.db-fix { color: #a35a00; }
   .db-t td.db-fix sup { font-size: 10px; margin-left: 1px; }
   .gr.db-gb { background: #eef4ff; color: #1e4fd8; border-color: #c9d8f5; }
+  /* 동적 표시(스킬 dynamic-webpage) — 버튼 묶음 · 큰 숫자 · 판정 색 · 순위 막대 · 고정 머리줄 */
+  .seg { display: inline-flex; border: 1px solid #c9d8e5; border-radius: 8px; overflow: hidden; background: #fff; }
+  .seg button { height: 30px; padding: 0 11px; border: 0; border-right: 1px solid #e2e8f0; background: none; font-size: 12.5px; color: #334155; cursor: pointer; white-space: nowrap; }
+  .seg button:last-child { border-right: 0; }
+  .seg button[aria-pressed="true"] { background: var(--qs-navy); color: #fff; font-weight: 700; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #ffcf33; outline-offset: 2px; }
+  .db-kpis { display: flex; flex-wrap: wrap; gap: 10px; margin: 2px 0 10px; }
+  .db-kpi { min-width: 150px; padding: 8px 14px; border: 1px solid var(--qs-line); border-radius: 10px; background: #fff; cursor: pointer; text-align: left; }
+  .db-kpi b { display: block; font-size: clamp(24px, 4vw, 34px); font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--qs-navy); }
+  .db-kpi span { font-size: 12px; color: var(--qs-soft); }
+  .db-kpi.k0 { background: #fff3a3; border-color: #e6cf4a; } .db-kpi.k1 { background: #fffbe0; border-color: #efe3a0; }
+  .db-kpi[aria-pressed="false"] { opacity: .55; }
+  .db-sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; border: 1px solid #d8c66a; }
+  .db-sw0 { background: #fff3a3; } .db-sw1 { background: #fffbe0; }
+  .db-hits tr.h0 td { background: #fff3a3; } .db-hits tr.h1 td { background: #fffbe0; } .db-hits tr.h2 td { background: #fff; color: #475569; }
+  .db-hits tr:hover td, .db-t tr.cur td { box-shadow: inset 0 0 0 9999px rgba(27,47,110,.06); }
+  .db-scroll { max-height: 70vh; overflow: auto; }
+  .db-t thead th { position: sticky; top: 0; z-index: 1; }
+  .db-t td.rm { white-space: normal; min-width: 260px; max-width: 480px; font-size: 12px; color: #475569; line-height: 1.45; }
+  .db-bars { width: 100%; height: 120px; display: block; }
+  .db-bars rect { cursor: pointer; } .db-bars rect.dim { opacity: .3; }
+  .db-axis { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--qs-soft); margin-top: 4px; }
+  #tip { position: fixed; z-index: 50; pointer-events: none; padding: 6px 9px; border-radius: 8px; background: #1b2f6e; color: #fff; font-size: 12px; line-height: 1.5; box-shadow: 0 6px 18px rgba(0,0,0,.18); }
+  .db-basket { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--qs-line); }
+  .db-chip { display: inline-flex; align-items: center; gap: 4px; margin: 2px 4px 2px 0; padding: 2px 4px 2px 9px; border-radius: 999px; background: #eef3f9; font-size: 12px; }
+  .db-chip button { border: 0; background: none; cursor: pointer; color: #64748b; }
+  .db-sub { font-size: 11.5px; color: var(--qs-soft); }
+  .db-now { color: var(--qs-soft); font-size: 11.5px; }
+  .db-hl { margin: 4px 0 8px; padding-left: 18px; font-size: 12.5px; line-height: 1.6; } .db-hl li.h0 { background: #fff3a3; } .db-hl li.h1 { background: #fffbe0; }
+  .db-t tr.yr0 td { background: #fff3a3; } .db-t tr.yr1 td { background: #fffbe0; }
   @media (max-width: 640px) { .masthead-inner { flex-wrap: wrap; } .qs-tabs { flex-wrap: wrap; min-width: 0; } .db-bar .qs-input { width: 100%; } }
 </style>
 </head>
@@ -51,18 +81,60 @@
         <span class="brand-mark" aria-hidden="true">QC</span>
         <div>
           <h1>[품감] DB 검색</h1>
-          <p>AUDIT FIRM DATABASE · 감사인 · 회사 · 감사인 중요성</p>
+          <p>AUDIT FIRM DATABASE · 비등록회계법인 수임신고 · 연속감사 · 감사인 중요성</p>
         </div>
       </div>
       <nav class="qs-tabs" role="tablist">
-        <button class="qs-tab is-on" type="button" aria-selected="true">감사인 중요성</button>
-        <button class="qs-tab" type="button" disabled title="수임신고 총괄(비등록회계법인)·동일 이사 연속감사 점검 — 자료를 받으면 붙입니다">수임신고 · 연속감사 (준비 중)</button>
-        <a class="qs-tab" href="../QC/total.html" title="[품감] 통합 화면으로">[품감] 통합</a>
+        <button class="qs-tab is-on" type="button" data-pane="check" aria-selected="true">연속감사 점검</button>
+        <button class="qs-tab" type="button" data-pane="find" aria-selected="false">회사 · 감사인 검색</button>
+        <button class="qs-tab" type="button" data-pane="mat" aria-selected="false">감사인 중요성</button>
+        <a class="qs-tab" href="../QC/total_new.html#co" title="감사보고서(전자공시)·PDF·재무제표·은행연합회 신용정보를 여러 회사 한꺼번에">회사 조회 →</a>
       </nav>
     </div>
   </header>
 
-  <main class="qs-pane">
+  <!-- ① 연속감사 점검 — 비등록회계법인 수임신고(audit_db.json.gz) -->
+  <main class="qs-pane db-pane" id="pane-check">
+    <section class="qs-card rv-in">
+      <div class="qs-card-head"><h2>동일 이사 연속감사 점검</h2><span class="qs-muted" id="aSrc">자료 불러오는 중…</span></div>
+      <div class="db-kpis" id="aKpi"></div>
+      <div class="rv-bar db-bar">
+        <div class="seg" role="group" aria-label="판정" id="aLv">
+          <button type="button" data-lv="0" aria-pressed="true">명백 위반</button><button type="button" data-lv="1" aria-pressed="true">위반 가능</button><button type="button" data-lv="2" aria-pressed="false">임박</button>
+        </div>
+        <div class="seg" role="group" aria-label="회사 구분" id="aCls">
+          <button type="button" data-cls="all" aria-pressed="true">전체</button><button type="button" data-cls="s" aria-pressed="false">상장·금융·대형</button><button type="button" data-cls="3" aria-pressed="false">소형비상장</button>
+        </div>
+        <label>마지막 해 <select id="aYr" class="qs-select"><option value="">전체</option></select></label>
+        <input id="aFq" class="qs-input" maxlength="40" placeholder="회사 · 감사인 · 이사 이름으로 좁히기" aria-label="좁히기">
+      </div>
+      <p class="db-hint">규칙: 소형비상장 — 같은 이사가 같은 회사를 5개 사업연도 넘게 연속 감사하면 위반(6년째부터) · 상장·금융·대형비상장(직전 사업연도 자산 5천억 초과) — 연속 3개 사업연도 감사 뒤 이어지는 3개 사업연도 감사 금지.
+        <span class="db-sw db-sw0"></span> 명백 위반: 그 기간 감사인 이름이 같음 · <span class="db-sw db-sw1"></span> 위반 가능: 법인 상호변경·합병·분할·이사의 법인 이동이 낌(감사인 변경으로 보면 위반 아님, 담당이사 기준 확인) · 이사는 등록번호로 이어 셈.</p>
+    </section>
+    <section class="qs-card" id="aFirmCard"><div class="qs-card-head"><h2>감사인별 위반 건수</h2><span class="qs-muted">막대에 마우스를 올리면 건수·순위, 누르면 그 감사인만</span><span class="qs-grow"></span><span id="aFirmSel"></span></div><div class="db-wrap"><svg id="aBars" class="db-bars" viewBox="0 0 1000 120" preserveAspectRatio="none" role="img" aria-label="감사인별 위반 건수"></svg></div><div class="db-axis" id="aBarAx"></div></section>
+    <section class="qs-card rs-card"><div class="qs-card-head"><h2 id="aHitT">위반 · 임박 목록</h2><span class="qs-grow"></span>
+      <button type="button" class="rs-ic" data-aact="copy" title="표 복사 — 엑셀에 붙여넣기">⧉</button><button type="button" class="rs-ic" data-aact="xlsx" title="엑셀 내려받기">⤓</button></div>
+      <div class="db-wrap db-scroll"><table class="rs-table db-t db-hits" id="aHits"></table></div><p class="db-hint" id="aMore"></p></section>
+  </main>
+
+  <!-- ② 회사·감사인·이사 검색 — 여러 회사 골라 한꺼번에 -->
+  <main class="qs-pane db-pane" id="pane-find" hidden>
+    <section class="qs-card rv-in">
+      <div class="qs-card-head"><h2>회사 · 감사인 · 이사 검색</h2><span class="qs-muted">(회사명 · 사업자번호 · 금감원코드 · 감사인(옛 이름 포함) · 이사 이름·등록번호 — 금액 백만원)</span></div>
+      <form id="aF" class="rv-bar db-bar" autocomplete="off">
+        <input id="aQ" class="qs-input" maxlength="60" placeholder="예: 메리테크 · 길인 · 301-86-26514 · 김재요" aria-label="검색어">
+        <div class="seg" role="group" aria-label="찾을 곳" id="aK"><button type="button" data-k="all" aria-pressed="true">전체</button><button type="button" data-k="co" aria-pressed="false">회사</button><button type="button" data-k="firm" aria-pressed="false">감사인</button><button type="button" data-k="pt" aria-pressed="false">이사</button></div>
+        <button id="aGo" class="qs-btn qs-primary" type="submit" disabled>검색</button>
+      </form>
+      <div class="db-basket" id="aBasket" hidden><span class="qs-muted">고른 회사</span><span id="aChips"></span><span class="qs-grow"></span>
+        <button type="button" class="qs-btn" data-aact="show">선택 보기</button><button type="button" class="qs-btn" data-aact="bxlsx">엑셀</button><button type="button" class="qs-btn" data-aact="send" title="감사보고서(전자공시)·PDF·재무제표·은행연합회 신용정보 조회 화면으로">회사 조회로 보내기 →</button><button type="button" class="qs-btn" data-aact="clear">비우기</button></div>
+    </section>
+    <section id="aList"></section>
+    <section id="aDetail"></section>
+  </main>
+
+  <!-- ③ 감사인 중요성 — 중요성 원장(materiality.json.gz), 모든 감사인 -->
+  <main class="qs-pane db-pane" id="pane-mat" hidden>
     <section class="qs-card rv-in">
       <div class="qs-card-head">
         <h2>감사인 중요성 검색</h2>
@@ -121,7 +193,7 @@
     $('src').textContent = `출처: ${D.src} · 결산일 ${ymd(yrs[0])} ~ ${ymd(yrs[1])} · ${D.note} · 만든 날 ${D.made}`;
     $('go').disabled = false;
     const h = decodeURIComponent((location.hash || '').slice(1));
-    if (h) { $('q').value = h; search(); } else $('q').focus();
+    if (h.startsWith('mat:') && h.length > 4) { $('q').value = h.slice(4); search(); }
   }
 
   const CHIP = [
@@ -138,7 +210,7 @@
     const q = $('q').value.trim(), kind = $('k').value;
     $('detail').innerHTML = '';
     if (!q) { $('list').innerHTML = ''; return; }
-    history.replaceState(null, '', '#' + encodeURIComponent(q));
+    history.replaceState(null, '', '#mat:' + encodeURIComponent(q));
     const qn = norm(q), qf = fcore(q), dg = q.replace(/\D/g, '');
     const cos = [], firms = [];
     if (kind !== 'firm') D.co.forEach((c, i) => {
@@ -210,7 +282,7 @@
     $('detail').innerHTML = `<section class="qs-card rv-sec rs-card"><div class="qs-card-head"><h2>${title}</h2><span class="qs-muted">금액 백만원(원장 천원에서 환산) · <span style="color:#a35a00">*</span> 원장에 원 단위로 적힌 값을 바로잡은 칸</span><span class="qs-grow"></span>
       <button type="button" class="rs-ic" data-act="copy" title="표를 복사 — 엑셀에 붙여넣기">${ICON_COPY}</button>
       <button type="button" class="rs-ic" data-act="csv" title="CSV(엑셀) 내려받기">${ICON_DOWN}</button></div>${inner}</section>`;
-    $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!$('pane-mat').hidden) $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   document.addEventListener('click', (e) => {
@@ -228,6 +300,281 @@
     }
   });
   $('f').addEventListener('submit', (e) => { e.preventDefault(); search(); });
+  load();
+})();
+</script>
+<div id="tip" hidden></div>
+<script src="../QC/qc/static/relay_config.js"></script>
+<script>
+/* ①② 연속감사 점검 · 회사·감사인·이사 검색 — 비등록회계법인 수임신고(audit_db.json.gz) + 중요성(materiality.json.gz).
+   표시 방식은 스킬 dynamic-webpage(버튼 묶음 · 큰 숫자 · 판정 색 · 순위 막대 · 이어진 강조 · 툴팁). */
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const FORM = /주식회사|유한책임회사|유한회사|합자회사|합명회사|농업회사법인|영농조합법인|농업법인|사단법인|재단법인|협동조합|[(（]\s*(?:주|유|사|재|합|농)\s*[)）]|㈜|㈔|㈕|\b(?:co|corp|corporation|inc|ltd|limited|llc)\b\.?/gi;
+  const nk = (s) => String(s || '').replace(FORM, '').replace(/[\s.,·ㆍ\-_&'"()（）[\]]/g, '').toLowerCase();
+  const fk = (s) => nk(s).replace(/회계법인/g, '');
+  const bizFmt = (b) => (b && b.length === 10 ? `${b.slice(0, 3)}-${b.slice(3, 5)}-${b.slice(5)}` : b || '');
+  const n0 = (v) => (v == null ? '' : Number(v).toLocaleString('ko-KR', { maximumFractionDigits: Math.abs(v) < 10 ? 1 : 0 }));
+  const CLS = ['상장', '금융', '대형', '소형'];
+  const LV = ['명백 위반', '위반 가능', '임박'];
+  const gz = async (url) => {
+    const r = await fetch(url, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${url} (${r.status})`);
+    const b = new Uint8Array(await r.arrayBuffer());
+    if (b[0] === 0x1f && b[1] === 0x8b) return JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+    return JSON.parse(new TextDecoder().decode(b));
+  };
+  let A = null, M = null;
+  const X = { coRows: new Map(), ptRows: new Map(), firmRows: new Map(), coHits: new Map(), matByBiz: new Map(), matRows: new Map(), basket: new Map(), ceo: new Map() };
+  const st = { lv: new Set([0, 1]), cls: 'all', yr: '', fq: '', firm: null, k: 'all' };
+
+  /* ── 탭 ── */
+  function pane(name) {
+    document.querySelectorAll('.qs-tab[data-pane]').forEach((b) => { const on = b.dataset.pane === name; b.classList.toggle('is-on', on); b.setAttribute('aria-selected', on); });
+    document.querySelectorAll('.db-pane').forEach((p) => { p.hidden = p.id !== `pane-${name}`; });
+  }
+  document.querySelectorAll('.qs-tab[data-pane]').forEach((b) => b.addEventListener('click', () => { pane(b.dataset.pane); history.replaceState(null, '', '#' + b.dataset.pane); }));
+  const h0 = (location.hash || '').slice(1);
+  pane(h0.startsWith('mat') ? 'mat' : h0.startsWith('find') ? 'find' : 'check');
+
+  /* ── 툴팁 ── */
+  const tip = $('tip');
+  const showTip = (e, html) => { tip.innerHTML = html; tip.hidden = false; const w = tip.offsetWidth, h = tip.offsetHeight; let x = e.clientX + 14, y = e.clientY + 14; if (x + w > innerWidth - 8) x = e.clientX - w - 14; if (y + h > innerHeight - 8) y = e.clientY - h - 14; tip.style.left = x + 'px'; tip.style.top = y + 'px'; };
+  const hideTip = () => { tip.hidden = true; };
+
+  async function load() {
+    try { A = await gz('./audit_db.json.gz'); } catch (e) { $('aSrc').textContent = `수임신고 자료를 읽지 못했습니다: ${e.message}`; return; }
+    try { M = await gz('./materiality.json.gz'); } catch { M = null; }
+    A.m.forEach((r, i) => {
+      for (const [mp, k] of [[X.coRows, r[0]], [X.ptRows, r[4]], [X.firmRows, r[3]]]) { if (!mp.has(k)) mp.set(k, []); mp.get(k).push(i); }
+    });
+    A.hits.forEach((h, i) => { if (!X.coHits.has(h[0])) X.coHits.set(h[0], []); X.coHits.get(h[0]).push(i); });
+    if (M) {
+      M.co.forEach((c, j) => { if (c[2]) X.matByBiz.set(c[2], j); });
+      M.m.forEach((r) => { if (!X.matRows.has(r[0])) X.matRows.set(r[0], []); X.matRows.get(r[0]).push(r); });
+    }
+    A.coKey = A.co.map((c) => (c[5] || [c[1]]).map(nk).join('|'));
+    A.firmKey = A.firms.map((f) => `${fk(f[0])}|${fk(f[1])}`);
+    const yrs = [...new Set(A.hits.map((h) => h[2]))].sort((a, b) => b - a);
+    $('aYr').innerHTML = '<option value="">전체</option>' + yrs.map((y) => `<option>${y}</option>`).join('');
+    const s = A.stat || {};
+    $('aSrc').textContent = `${A.src} · 비등록 수임 ${n0(A.m.length)}줄 · 회사 ${n0(A.co.length)}곳 · 감사인 ${A.firms.length}곳 · 이사 ${n0(A.pts.length)}명 (제외: 등록법인 ${n0(s['등록회계법인 제외'])} · 해약 ${n0(s['해약 제외'])} · 중복 ${n0(s['중복 제외'])})`;
+    $('aGo').disabled = false;
+    kpis(); draw();
+    if (h0.startsWith('find:')) { $('aQ').value = decodeURIComponent(h0.slice(5)); find(); }
+  }
+
+  /* ── ① 점검 ── */
+  const lvOf = (h) => (h[4] === 1 ? 2 : h[5]);           // 0 명백 · 1 가능 · 2 임박
+  function filtered() {
+    const q = nk(st.fq), qf = fk(st.fq);
+    return A.hits.map((h, i) => [h, i]).filter(([h]) => st.lv.has(lvOf(h))
+      && (st.cls === 'all' || (st.cls === 's' ? h[3] < 3 : h[3] === 3))
+      && (!st.yr || h[2] === Number(st.yr))
+      && (st.firm == null || h[10].includes(st.firm))
+      && (!q || A.coKey[h[0]].includes(q) || nk(A.pts[h[1]][1]).includes(q) || A.pts[h[1]][0] === st.fq.trim() || h[10].some((f) => A.firmKey[f].includes(qf))));
+  }
+  function kpis() {
+    const c = [0, 0, 0]; A.hits.forEach((h) => { c[lvOf(h)] += 1; });
+    $('aKpi').innerHTML = [0, 1, 2].map((k) => `<button type="button" class="db-kpi k${k}" data-kpi="${k}" aria-pressed="${st.lv.has(k)}"><b>${n0(c[k])}</b><span>${LV[k]}${k === 2 ? ' (다음 해 감사 불가)' : ''}</span></button>`).join('')
+      + `<div class="db-kpi" style="cursor:default"><b>${n0(new Set(A.hits.filter((h) => h[4] === 0).map((h) => h[0])).size)}</b><span>위반(명백·가능) 회사 수</span></div>`;
+  }
+  function bars(rows) {
+    const cnt = new Map();
+    rows.forEach(([h]) => { if (h[4] !== 0) return; for (const f of new Set(h[10].map((x) => A.firms[x][1]))) cnt.set(f, (cnt.get(f) || 0) + 1); });
+    const list = [...cnt.entries()].sort((a, b) => b[1] - a[1]);
+    const svg = $('aBars'); svg.innerHTML = '';
+    if (!list.length) { $('aBarAx').innerHTML = '<span>위반(명백·가능)이 없습니다</span>'; return; }
+    const W = 1000, H = 112, bw = W / list.length, mx = list[0][1], md = list[Math.floor(list.length / 2)][1];
+    const NS = 'http://www.w3.org/2000/svg';
+    list.forEach(([f, v], i) => {
+      const r = document.createElementNS(NS, 'rect'); const h = Math.max(2, v / mx * (H - 4));
+      Object.entries({ x: i * bw + 0.5, y: H - h, width: Math.max(1, bw - 1), height: h, fill: i < list.length / 5 ? '#b2182b' : i < list.length * 2 / 5 ? '#e5513f' : i < list.length * 3 / 5 ? '#f6a07d' : '#fde4d6' }).forEach(([a, b]) => r.setAttribute(a, b));
+      if (st.firmName && st.firmName !== f) r.classList.add('dim');
+      r.addEventListener('mousemove', (e) => showTip(e, `<b>${esc(f)} 계열</b><br>위반(명백·가능) ${v}건<br>${list.length}곳 중 ${i + 1}위`));
+      r.addEventListener('mouseleave', hideTip);
+      r.addEventListener('click', () => { const fi = A.firms.findIndex((x) => x[1] === f); st.firmName = st.firmName === f ? null : f; st.firm = null; st.firmCore = st.firmName; draw(); });
+      svg.appendChild(r);
+    });
+    const ln = document.createElementNS(NS, 'line'); const y = H - md / mx * (H - 4);
+    Object.entries({ x1: 0, x2: W, y1: y, y2: y, stroke: '#1b1f24', 'stroke-width': 1.2, 'stroke-dasharray': '6 4' }).forEach(([a, b]) => ln.setAttribute(a, b)); ln.style.pointerEvents = 'none'; svg.appendChild(ln);
+    $('aBarAx').innerHTML = `<span>← 많은 순 (지금 이름 · 합병·상호변경 계열 묶음)</span><span>점선 = 중앙값 <b>${md}건</b></span><span>${list.length}곳</span>`;
+    $('aFirmSel').innerHTML = st.firmName ? `<span class="db-chip">${esc(st.firmName)} 계열만<button type="button" data-aact="firmoff" aria-label="풀기">⨯</button></span>` : '';
+  }
+  function draw() {
+    let rows = filtered();
+    if (st.firmCore) rows = rows.filter(([h]) => h[10].some((f) => A.firms[f][1] === st.firmCore));
+    bars(filtered());
+    const LIM = 1500, shown = rows.slice(0, LIM);
+    $('aHitT').textContent = `위반 · 임박 목록 — ${n0(rows.length)}건`;
+    $('aHits').innerHTML = '<thead><tr><th>판정</th><th>회사</th><th>사업자번호</th><th>이사(등록번호)</th><th>구분</th><th class="num">연속</th><th>해당 사업연도</th><th>그 기간 감사인</th><th>비고</th></tr></thead><tbody>'
+      + shown.map(([h, i]) => { const c = A.co[h[0]], p = A.pts[h[1]], k = lvOf(h);
+        return `<tr class="h${k}" data-hit="${i}" data-aco="${h[0]}"><td><span class="gr ${k === 0 ? 'gr-상' : k === 1 ? 'gr-중' : 'gr-하'}">${LV[k]}</span></td><td title="${esc((c[5] || []).join(' / '))}"><span class="db-a">${esc(c[1])}</span></td><td>${esc(bizFmt(c[2]))}</td>
+          <td>${esc(p[1])} <span class="db-sub">${esc(p[0])}</span></td><td>${CLS[h[3]]}</td><td class="num">${h[6]}년</td><td title="${esc(h[8])}">${h[7].join(', ')}</td>
+          <td title="${esc(h[10].map((f) => A.firms[f][0]).join(' → '))}">${h[10].map((f) => esc(A.firms[f][0])).join(' → ')}</td><td class="rm">${esc(h[9] || h[8])}</td></tr>`; }).join('') + '</tbody>';
+    $('aMore').textContent = rows.length > LIM ? `앞 ${n0(LIM)}건만 보입니다 — 위 조건으로 좁히거나 엑셀로 받으세요.` : '';
+    st.rows = rows;
+  }
+  $('aKpi').addEventListener('click', (e) => { const b = e.target.closest('[data-kpi]'); if (!b) return; const k = Number(b.dataset.kpi); st.lv.has(k) ? st.lv.delete(k) : st.lv.add(k); syncLv(); kpis(); draw(); });
+  const syncLv = () => $('aLv').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', st.lv.has(Number(b.dataset.lv))));
+  $('aLv').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const k = Number(b.dataset.lv); st.lv.has(k) ? st.lv.delete(k) : st.lv.add(k); syncLv(); kpis(); draw(); });
+  $('aCls').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; st.cls = b.dataset.cls; $('aCls').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); draw(); });
+  $('aYr').addEventListener('change', () => { st.yr = $('aYr').value; draw(); });
+  let ft = null; $('aFq').addEventListener('input', () => { clearTimeout(ft); ft = setTimeout(() => { st.fq = $('aFq').value; draw(); }, 250); });
+
+  /* ── ② 검색 ── */
+  $('aK').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; st.k = b.dataset.k; $('aK').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); find(); });
+  $('aF').addEventListener('submit', (e) => { e.preventDefault(); find(); });
+  const lastRow = (ci) => { const l = X.coRows.get(ci) || []; return l.length ? A.m[l.reduce((a, i) => (A.m[i][1] >= A.m[a][1] ? i : a), l[0])] : null; };
+  const hitChip = (ci) => { const hs = (X.coHits.get(ci) || []).map((i) => A.hits[i]); if (!hs.length) return ''; const k = Math.min(...hs.map(lvOf)); return `<span class="gr ${k === 0 ? 'gr-상' : k === 1 ? 'gr-중' : 'gr-하'}">${LV[k]}</span>`; };
+  function find() {
+    if (!A) return;
+    const q = $('aQ').value.trim(); if (!q) { $('aList').innerHTML = ''; return; }
+    history.replaceState(null, '', '#find:' + encodeURIComponent(q));
+    const qn = nk(q), qf = fk(q), dg = q.replace(/\D/g, '');
+    const cos = [], firms = [], pts = [];
+    if (st.k === 'all' || st.k === 'co') A.co.forEach((c, i) => { if ((qn.length >= 1 && A.coKey[i].includes(qn)) || (dg.length >= 5 && ((c[2] || '').startsWith(dg) || c[3] === dg.padStart(8, '0')))) cos.push(i); });
+    if (st.k === 'all' || st.k === 'firm') A.firms.forEach((f, i) => { if (qf && A.firmKey[i].includes(qf)) firms.push(i); });
+    if (st.k === 'all' || st.k === 'pt') A.pts.forEach((p, i) => { if ((qn && nk(p[1]) === qn) || (dg && p[0] === dg)) pts.push(i); });
+    let h = '';
+    if (cos.length) {
+      const dup = new Map(); cos.forEach((ci) => { const k = nk(A.co[ci][1]); dup.set(k, (dup.get(k) || 0) + 1); });
+      const top = cos.slice(0, 300);
+      h += `<h3 class="db-sec">회사 ${n0(cos.length)}곳${cos.length > 300 ? ' <span class="qs-muted">(앞 300곳 — 더 좁혀 주세요)</span>' : ''} <span class="qs-muted">— 체크해서 여러 회사를 한꺼번에 보거나 내려받기</span></h3>
+        <div class="db-wrap"><table class="rs-table db-t"><thead><tr><th style="width:28px"><input type="checkbox" data-aall aria-label="모두 고르기"></th><th>회사명</th><th>사업자번호</th><th>업종</th><th>대표이사</th><th>최근 감사인(당시 → 지금)</th><th>최근 사업연도</th><th class="num">자산</th><th>연속감사</th></tr></thead><tbody>`
+        + top.map((ci) => { const c = A.co[ci], r = lastRow(ci), same = dup.get(nk(c[1])) > 1; const f = r ? A.firms[r[3]] : null;
+          return `<tr data-row="${ci}"><td><input type="checkbox" data-pick="${ci}" ${X.basket.has(ci) ? 'checked' : ''} aria-label="고르기"></td><td title="${esc((c[5] || []).join(' / '))}"><span class="db-a" data-aco="${ci}">${esc(c[1])}</span>${same ? ' <span class="db-sub">(같은 이름 여럿)</span>' : ''}</td>
+            <td>${esc(bizFmt(c[2]))}</td><td title="${esc(r ? A.lists.ind[r[7]] : '')}">${esc(r ? A.lists.ind[r[7]] : '')}</td><td data-ceo="${ci}">${same ? '<span class="db-sub">조회 중…</span>' : ''}</td>
+            <td>${f ? `${esc(f[0])}${fk(f[0]) !== f[1] ? ` <span class="db-now">→ ${esc(f[1])}</span>` : ''}` : ''}</td><td>${r ? r[1] : ''}</td><td class="num">${r ? n0(r[8]) : ''}</td><td>${hitChip(ci)}</td></tr>`; }).join('') + '</tbody></table></div>';
+      ceoFill(top.filter((ci) => dup.get(nk(A.co[ci][1])) > 1).slice(0, 12));
+    }
+    if (firms.length) {
+      h += `<h3 class="db-sec">감사인 ${firms.length}곳</h3><div class="db-wrap"><table class="rs-table db-t"><thead><tr><th>감사인(수임 당시)</th><th>지금 이름 · 계보</th><th class="num">수임 회사</th><th>사업연도</th><th class="num">위반(명백·가능)</th></tr></thead><tbody>`
+        + firms.map((fi) => { const l = X.firmRows.get(fi) || [], ys = l.map((i) => A.m[i][1]); const v = A.hits.filter((x) => x[4] === 0 && x[10].includes(fi)).length;
+          return `<tr><td><span class="db-a" data-afirm="${fi}">${esc(A.firms[fi][0])}</span></td><td title="${esc(A.firms[fi][2])}">${esc(A.firms[fi][1])}${A.firms[fi][2] ? ` <span class="db-sub">${esc(A.firms[fi][2])}</span>` : ''}</td><td class="num">${n0(new Set(l.map((i) => A.m[i][0])).size)}곳</td><td>${ys.length ? `${Math.min(...ys)}~${Math.max(...ys)}` : ''}</td><td class="num">${v || ''}</td></tr>`; }).join('') + '</tbody></table></div>';
+    }
+    if (pts.length) {
+      h += `<h3 class="db-sec">이사 ${pts.length}명</h3><div class="db-wrap"><table class="rs-table db-t"><thead><tr><th>이사</th><th>등록번호</th><th>소속 감사인(연도)</th><th class="num">감사한 회사</th></tr></thead><tbody>`
+        + pts.map((pi) => { const l = (X.ptRows.get(pi) || []).map((i) => A.m[i]); const fs = new Map(); l.forEach((r) => { const k = A.firms[r[3]][0]; fs.set(k, [...(fs.get(k) || []), r[1]]); });
+          return `<tr><td><span class="db-a" data-apt="${pi}">${esc(A.pts[pi][1])}</span></td><td>${esc(A.pts[pi][0])}</td><td>${[...fs.entries()].map(([k, v]) => `${esc(k)}(${Math.min(...v)}~${Math.max(...v)})`).join(' → ')}</td><td class="num">${new Set(l.map((r) => r[0])).size}곳</td></tr>`; }).join('') + '</tbody></table></div>';
+    }
+    $('aList').innerHTML = `<section class="qs-card">${h || `<p class="db-empty">「${esc(q)}」에 맞는 회사·감사인·이사가 없습니다.</p>`}</section>`;
+    $('aDetail').innerHTML = '';
+    if (cos.length === 1 && !firms.length && !pts.length) showCos([cos[0]]);
+  }
+  /* 같은 이름 회사 — 대표이사를 전자공시 기업개황으로(중계, 고유번호는 중요성 원장의 사업자번호로 찾음) */
+  async function ceoFill(list) {
+    const url = window.QC_RELAY; if (!url || !M) { list.forEach((ci) => { const td = document.querySelector(`[data-ceo="${ci}"]`); if (td) td.textContent = ''; }); return; }
+    for (const ci of list) {
+      const td = () => document.querySelector(`[data-ceo="${ci}"]`);
+      const j = X.matByBiz.get(A.co[ci][2]); const corp = j != null ? M.co[j][0] : '';
+      if (!corp) { if (td()) td().textContent = ''; continue; }
+      if (!X.ceo.has(corp)) {
+        try { const r = await fetch(`${url}?op=company&corp_code=${corp}`); const d = await r.json(); X.ceo.set(corp, (d.data && d.data.ceo_nm) || ''); } catch { X.ceo.set(corp, ''); }
+      }
+      if (td()) td().textContent = X.ceo.get(corp);
+    }
+  }
+  function chips() {
+    $('aBasket').hidden = !X.basket.size;
+    $('aChips').innerHTML = [...X.basket.keys()].map((ci) => `<span class="db-chip">${esc(A.co[ci][1])}<button type="button" data-unpick="${ci}" aria-label="빼기">⨯</button></span>`).join('');
+  }
+
+  /* 회사 — 수임 이력(연도 × 감사인·이사) + 연속감사 판정 + 중요성 */
+  function coCard(ci) {
+    const c = A.co[ci], rows = (X.coRows.get(ci) || []).map((i) => A.m[i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]);
+    const hs = (X.coHits.get(ci) || []).map((i) => A.hits[i]);
+    const mark = new Map(); hs.forEach((h) => h[7].forEach((y) => { const k = `${y}|${h[1]}`; mark.set(k, Math.min(mark.get(k) ?? 9, lvOf(h))); }));
+    const body = rows.map((r) => { const f = A.firms[r[3]], p = A.pts[r[4]], k = mark.get(`${r[1]}|${r[4]}`);
+      return `<tr class="${k === 0 ? 'yr0' : k === 1 ? 'yr1' : ''}"><td>${r[1]}</td><td>${r[2] ? '연결' : '개별'}</td><td><span class="db-a" data-afirm="${r[3]}">${esc(f[0])}</span>${fk(f[0]) !== f[1] ? ` <span class="db-now">→ 지금 ${esc(f[1])}</span>` : ''}</td>
+        <td><span class="db-a" data-apt="${r[4]}">${esc(p[1])}</span> <span class="db-sub">${esc(p[0])}</span></td><td>${CLS[r[5]]}${r[14] ? '<sup title="직전 연도 자산이 없어 당해 자산으로 판정">*</sup>' : ''}</td><td title="${esc(A.lists.kind[r[6]])}">${esc(A.lists.kind[r[6]])}</td>
+        <td class="num">${n0(r[8])}</td><td class="num">${n0(r[9])}</td><td class="num">${n0(r[10])}</td><td class="num">${n0(r[11])}</td><td>${esc(A.lists.sel[r[12]])}</td><td>${k != null ? `<span class="gr ${k === 0 ? 'gr-상' : k === 1 ? 'gr-중' : 'gr-하'}">${LV[k]}</span>` : ''}</td></tr>`; }).join('');
+    const hitList = hs.length ? `<ul class="db-hl">${hs.map((h) => `<li class="h${lvOf(h)}"><b>${LV[lvOf(h)]}</b> ${esc(A.pts[h[1]][1])}(${esc(A.pts[h[1]][0])}) · ${h[7].join(', ')} · ${esc(h[8])}${h[9] ? ` — ${esc(h[9])}` : ''}</li>`).join('')}</ul>` : '<p class="db-hint">연속감사 위반·임박 없음</p>';
+    let mat = '';
+    const j = M ? X.matByBiz.get(c[2]) : null;
+    if (j != null) {
+      const mr = (X.matRows.get(j) || []).slice().sort((a, b) => b[1] - a[1] || a[2] - b[2]);
+      const v = (x) => (x == null ? '' : n0(x / 1000));
+      mat = `<h3 class="db-sec">감사인 중요성 <span class="qs-muted">(백만원 · 원장 천원 환산)</span></h3><div class="db-wrap"><table class="rs-table db-t"><thead><tr><th>결산일</th><th>구분</th><th>감사인</th><th class="num">전체</th><th class="num">수행</th><th class="num">특정</th></tr></thead><tbody>`
+        + mr.map((r) => `<tr><td>${String(r[1]).replace(/(\d{4})(\d\d)(\d\d)/, '$1.$2.$3')}</td><td>${r[2] ? '연결' : '개별'}</td><td>${esc(M.firms[r[3]])}</td><td class="num">${v(r[4])}${r[7] & 1 ? '<sup title="원 단위로 적힌 값을 바로잡음">*</sup>' : ''}</td><td class="num">${v(r[5])}</td><td class="num">${v(r[6])}</td></tr>`).join('') + '</tbody></table></div>';
+    }
+    return `<section class="qs-card rs-card"><div class="qs-card-head"><h2>${esc(c[1])}</h2>${hitChip(ci)}<span class="qs-muted">사업자번호 ${esc(bizFmt(c[2])) || '–'} · 금감원코드 ${esc(c[3]) || '–'}${(c[5] || []).length > 1 ? ` · 다른 표기 ${esc(c[5].filter((x) => x !== c[1]).join(', '))}` : ''}</span></div>
+      ${hitList}
+      <h3 class="db-sec">수임 이력 <span class="qs-muted">(비등록회계법인 수임분 · 노랑 = 명백 위반, 연노랑 = 위반 가능 해당 연도)</span></h3>
+      <div class="db-wrap"><table class="rs-table db-t"><thead><tr><th>사업연도</th><th>감사구분</th><th>감사인(수임 당시)</th><th>이사(등록번호)</th><th>구분</th><th>법인구분</th><th class="num">자산</th><th class="num">매출</th><th class="num">보수</th><th class="num">시간</th><th>선정방식</th><th>판정</th></tr></thead><tbody>${body}</tbody></table></div>${mat}</section>`;
+  }
+  function showCos(list) { $('aDetail').innerHTML = list.map(coCard).join(''); $('aDetail').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  function showFirm(fi) {
+    const l = (X.firmRows.get(fi) || []).map((i) => A.m[i]); const ys = [...new Set(l.map((r) => r[1]))].sort((a, b) => b - a);
+    const hs = A.hits.filter((h) => h[10].includes(fi) && h[4] === 0);
+    const per = ys.map((y) => `${y}년 ${new Set(l.filter((r) => r[1] === y).map((r) => r[0])).size}곳`).join(' · ');
+    const cos = [...new Set(l.map((r) => r[0]))].map((ci) => { const rs = l.filter((r) => r[0] === ci); return { ci, last: Math.max(...rs.map((r) => r[1])), n: new Set(rs.map((r) => r[1])).size }; }).sort((a, b) => b.last - a.last || b.n - a.n);
+    $('aDetail').innerHTML = `<section class="qs-card rs-card"><div class="qs-card-head"><h2>${esc(A.firms[fi][0])}</h2><span class="qs-muted">지금 ${esc(A.firms[fi][1])}${A.firms[fi][2] ? ' · ' + esc(A.firms[fi][2]) : ''}</span></div>
+      <p class="db-hint">${per}</p>${hs.length ? `<p class="db-hint">위반(명백·가능) ${hs.length}건 — 점검 탭에서 이 감사인으로 좁혀 볼 수 있습니다.</p>` : ''}
+      <div class="db-wrap db-scroll"><table class="rs-table db-t"><thead><tr><th style="width:28px"></th><th>회사</th><th>사업자번호</th><th>최근 사업연도</th><th class="num">수임 연수</th><th>연속감사</th></tr></thead><tbody>`
+      + cos.map((x) => `<tr><td><input type="checkbox" data-pick="${x.ci}" ${X.basket.has(x.ci) ? 'checked' : ''}></td><td><span class="db-a" data-aco="${x.ci}">${esc(A.co[x.ci][1])}</span></td><td>${esc(bizFmt(A.co[x.ci][2]))}</td><td>${x.last}</td><td class="num">${x.n}</td><td>${hitChip(x.ci)}</td></tr>`).join('') + '</tbody></table></div></section>';
+    $('aDetail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  function showPt(pi) {
+    const l = (X.ptRows.get(pi) || []).map((i) => A.m[i]).sort((a, b) => b[1] - a[1]);
+    $('aDetail').innerHTML = `<section class="qs-card rs-card"><div class="qs-card-head"><h2>${esc(A.pts[pi][1])} <span class="qs-muted">등록번호 ${esc(A.pts[pi][0])}</span></h2></div>
+      <div class="db-wrap db-scroll"><table class="rs-table db-t"><thead><tr><th>사업연도</th><th>회사</th><th>감사구분</th><th>감사인(수임 당시)</th><th>구분</th><th>판정</th></tr></thead><tbody>`
+      + l.map((r) => { const hs = (X.coHits.get(r[0]) || []).map((i) => A.hits[i]).filter((h) => h[1] === pi && h[7].includes(r[1])); const k = hs.length ? Math.min(...hs.map(lvOf)) : null;
+        return `<tr class="${k === 0 ? 'yr0' : k === 1 ? 'yr1' : ''}"><td>${r[1]}</td><td><span class="db-a" data-aco="${r[0]}">${esc(A.co[r[0]][1])}</span></td><td>${r[2] ? '연결' : '개별'}</td><td>${esc(A.firms[r[3]][0])}</td><td>${CLS[r[5]]}</td><td>${k != null ? LV[k] : ''}</td></tr>`; }).join('') + '</tbody></table></div></section>';
+    $('aDetail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /* ── 엑셀(SheetJS — 누를 때만 불러옴) ── */
+  let XL = null;
+  const xlsxLib = () => XL || (XL = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = () => ok(window.XLSX); s.onerror = () => no(new Error('엑셀 도구를 불러오지 못했습니다')); document.head.append(s); }));
+  const hitAoa = (rows) => [['판정', '회사', '사업자번호', '이사', '등록번호', '구분', '연속(년)', '해당 사업연도', '규칙', '그 기간 감사인', '비고'],
+    ...rows.map(([h]) => [LV[lvOf(h)], A.co[h[0]][1], bizFmt(A.co[h[0]][2]), A.pts[h[1]][1], A.pts[h[1]][0], CLS[h[3]], h[6], h[7].join(', '), h[8], h[10].map((f) => A.firms[f][0]).join(' → '), h[9]])];
+  async function saveXlsx(sheets, name) {
+    try {
+      const XLSX = await xlsxLib(); const wb = XLSX.utils.book_new();
+      for (const [nm, aoa] of sheets) { const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = aoa[0].map((_, j) => ({ wch: Math.min(48, Math.max(8, ...aoa.slice(0, 200).map((r) => String(r[j] ?? '').length + 2))) })); XLSX.utils.book_append_sheet(wb, ws, nm); }
+      XLSX.writeFile(wb, name);
+    } catch (e) { alert(e.message || e); }
+  }
+  function basketSheets() {
+    const ids = [...X.basket.keys()];
+    const his = [['회사', '사업자번호', '사업연도', '감사구분', '감사인(수임 당시)', '지금 이름', '이사', '등록번호', '회사 구분', '법인구분', '업종', '자산(백만원)', '매출(백만원)', '보수(백만원)', '감사시간', '선정방식', '접수일']];
+    ids.forEach((ci) => (X.coRows.get(ci) || []).map((i) => A.m[i]).sort((a, b) => a[1] - b[1]).forEach((r) => his.push([A.co[ci][1], bizFmt(A.co[ci][2]), r[1], r[2] ? '연결' : '개별', A.firms[r[3]][0], A.firms[r[3]][1], A.pts[r[4]][1], A.pts[r[4]][0], CLS[r[5]], A.lists.kind[r[6]], A.lists.ind[r[7]], r[8], r[9], r[10], r[11], A.lists.sel[r[12]], r[13] ? String(r[13]).replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3') : ''])));
+    const hits = hitAoa(ids.flatMap((ci) => (X.coHits.get(ci) || []).map((i) => [A.hits[i], i])));
+    const mat = [['회사', '사업자번호', '결산일', '구분', '감사인', '전체 중요성(백만원)', '수행', '특정']];
+    if (M) ids.forEach((ci) => { const j = X.matByBiz.get(A.co[ci][2]); (j != null ? X.matRows.get(j) || [] : []).forEach((r) => mat.push([A.co[ci][1], bizFmt(A.co[ci][2]), String(r[1]).replace(/(\d{4})(\d\d)(\d\d)/, '$1-$2-$3'), r[2] ? '연결' : '개별', M.firms[r[3]], ...[r[4], r[5], r[6]].map((x) => (x == null ? null : Math.round(x / 100) / 10))])); });
+    return [['수임 이력', his], ['연속감사', hits], ['중요성', mat]];
+  }
+
+  /* ── 클릭(이어진 동작) ── */
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    if (t.matches('[data-pick]')) { const ci = Number(t.dataset.pick); t.checked ? X.basket.set(ci, 1) : X.basket.delete(ci); if (X.basket.size > 50) { X.basket.delete(ci); t.checked = false; alert('한 번에 50개 회사까지 고를 수 있습니다.'); } chips(); return; }
+    if (t.matches('[data-aall]')) { document.querySelectorAll('#aList [data-pick]').forEach((x) => { if (x.checked !== t.checked) { x.checked = t.checked; t.checked ? X.basket.set(Number(x.dataset.pick), 1) : X.basket.delete(Number(x.dataset.pick)); } }); chips(); return; }
+    const u = t.closest('[data-unpick]'); if (u) { X.basket.delete(Number(u.dataset.unpick)); document.querySelectorAll(`[data-pick="${u.dataset.unpick}"]`).forEach((x) => { x.checked = false; }); chips(); return; }
+    const a = t.closest('[data-aco],[data-afirm],[data-apt],[data-aact]'); if (!a) return;
+    if (a.dataset.aact) {
+      const k = a.dataset.aact;
+      if (k === 'firmoff') { st.firmName = null; st.firmCore = null; draw(); }
+      if (k === 'copy') navigator.clipboard.writeText(hitAoa(st.rows || []).map((r) => r.join('\t')).join('\n')).then(() => { a.title = '복사했습니다'; }).catch(() => alert('복사하지 못했습니다.'));
+      if (k === 'xlsx') saveXlsx([['연속감사', hitAoa(st.rows || [])]], `연속감사_점검_${A.made}.xlsx`);
+      if (k === 'show') showCos([...X.basket.keys()]);
+      if (k === 'bxlsx') saveXlsx(basketSheets(), `수임신고_${X.basket.size}개사_${A.made}.xlsx`);
+      if (k === 'clear') { X.basket.clear(); document.querySelectorAll('[data-pick]').forEach((x) => { x.checked = false; }); chips(); }
+      if (k === 'send') {
+        const list = [...X.basket.keys()].map((ci) => { const c = A.co[ci], j = M ? X.matByBiz.get(c[2]) : null; return { name: c[1], biz: c[2], corp_code: j != null ? M.co[j][0] : '' }; });
+        try { localStorage.setItem('qcCompany:queue', JSON.stringify({ list, at: Date.now() })); } catch { /* */ }
+        location.href = '../QC/total_new.html#co';
+      }
+      return;
+    }
+    if (a.dataset.aco !== undefined) { if (!$('pane-check').hidden) pane('find'); showCos([Number(a.dataset.aco)]); return; }
+    if (a.dataset.afirm !== undefined) { pane('find'); showFirm(Number(a.dataset.afirm)); return; }
+    if (a.dataset.apt !== undefined) { pane('find'); showPt(Number(a.dataset.apt)); }
+  });
+  /* 점검 표의 줄 → 그 회사(클릭) · 마우스 오버로 같은 회사 줄을 함께 강조 */
+  $('aHits').addEventListener('mouseover', (e) => { const tr = e.target.closest('tr[data-aco]'); document.querySelectorAll('#aHits tr.cur').forEach((x) => x.classList.remove('cur')); if (tr) document.querySelectorAll(`#aHits tr[data-aco="${tr.dataset.aco}"]`).forEach((x) => x.classList.add('cur')); });
   load();
 })();
 </script>
