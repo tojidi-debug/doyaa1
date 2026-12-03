@@ -494,7 +494,10 @@ function saveForm(f) {
 
 /* ── 내 일정 가져오기(AIOS.html 등) — 파일은 이 브라우저 안에서만 읽고 어디에도 보내지 않는다(2026-12-03 사용자 지정) ──
    읽는 모양: ① 「4일(금) 제목」 목록(+ 「26년 12월」 머리) ② 스크립트 속 {date:'2026-12-04', title:'…'} · {'2026-12-04': '…'} ③ 2026-12-04 / 2026.12.4 가 든 줄 ④ .ics */
-let impCands = [];
+let impCands = [], impOlds = [];
+/* 같은 일인지 — 띄어쓰기·기호 빼고 두 글자씩 절반 넘게 겹치면(「양정소위 안건배포」≈「안건 배포」, 「양정위원회(2시)」≈「양정위(2시)」) */
+const sig = (t) => { const x = String(t).toLowerCase().replace(/[\s\p{P}\p{S}]/gu, ''); const b = new Set(); for (let i = 0; i < x.length - 1; i += 1) b.add(x.slice(i, i + 2)); return b; };
+const like = (a, b) => { const A = sig(a), B = sig(b); if (!A.size || !B.size) return a === b; let n = 0; A.forEach((x) => { if (B.has(x)) n += 1; }); return n / Math.min(A.size, B.size) >= 0.5; };
 const HOLI_RE = /^(신정|설|설날|설연휴|구정|추석|추석연휴|한가위|삼일절|3[·.]?1절|어린이날|현충일|광복절|개천절|한글날|성탄절|크리스마스|기독탄신일|부처님오신날|석가탄신일|근로자의날|노동절|제헌절|국군의날|(대통령|국회의원|전국동시지방|지방)선거(일)?|선거일|임시공휴일|대체공휴일|대체휴일|대체휴무)(\(.*\))?$/;
 const HOLI = { test: (t) => HOLI_RE.test(String(t || '').replace(/\s+/g, '')) };   // 공휴일(띄어쓰기 무시) — 일정으로 안 가져오고 휴일 표시에만
 const WDS = '일월화수목금토';
@@ -589,8 +592,28 @@ function impShow(list, base, from) {
     <div class="pl-imp-w"><table class="qs-table pl-imp-t"><tbody>${impCands.map((c, i) => `<tr class="${c.state ? 'is-dim' : ''}">
       <td class="c"><input type="checkbox" data-ci="${i}"${c.state === '' || c.state === '요일 안 맞음' ? ' checked' : ''} aria-label="가져오기"></td>
       <td>${esc(range(c.date, c.end))}</td><td class="pl-firm" title="${esc(c.title)}">${esc(c.time && !c.title.includes(c.time) ? `${c.time} ` : '')}${esc(c.title)}</td><td class="qs-muted">${esc(c.state)}</td></tr>`).join('')}</tbody></table></div>`
+    + oldsHtml()
     : '<p class="pl-msg">일정을 찾지 못했습니다. AIOS 화면 아래 일정 목록(예: 「4일(금) 건강검진」)을 복사해 아래 칸에 붙여넣고 [읽기]를 눌러 보세요.</p>';
   impCount();
+}
+/* 새로 가져오는 일과 같은 일인데 날짜·이름이 다른 기존 내 일정·AIOS 일정(앞뒤 3주 안) — 지울 후보(사용자 지정 2026-12-03: 옛 일정은 지우고 새 내역으로) */
+function findOlds() {
+  if (!impCands.length) return [];
+  const keys = new Set(impCands.map((c) => `${c.date}|${c.title}`));
+  const ds = impCands.map((c) => c.date).sort();
+  const lo = new Date(parse(ds[0])); lo.setDate(lo.getDate() - 21);
+  const hi = new Date(parse(ds[ds.length - 1])); hi.setDate(hi.getDate() + 21);
+  return [...db.mine.map((e) => ({ ...e, from: '내 일정' })), ...aiosList().map((e) => ({ ...e, from: 'AIOS' }))]
+    .filter((e) => e.date >= ymd(lo) && e.date <= ymd(hi) && !keys.has(`${e.date}|${e.title}`) && impCands.some((c) => like(c.title, e.title)))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+function oldsHtml() {
+  impOlds = findOlds();
+  if (!impOlds.length) return '';
+  return `<div class="pl-imp-h pl-imp-old"><b>바꾸며 지울 기존 일정 ${impOlds.length}건</b> <span class="qs-muted">— 같은 일인데 날짜·이름이 다른 것(체크한 것만 지움)</span></div>
+    <div class="pl-imp-w"><table class="qs-table pl-imp-t"><tbody>${impOlds.map((e, i) => `<tr>
+      <td class="c"><input type="checkbox" data-oi="${i}" checked aria-label="지우기"></td><td>${esc(range(e.date, e.end))}</td>
+      <td class="pl-firm pl-strike" title="${esc(e.title)}">${esc(e.title)}</td><td class="qs-muted">${esc(e.from)}</td></tr>`).join('')}</tbody></table></div>`;
 }
 function keepHol(list) {   // 공휴일 → db.hol(같은 날은 덮어씀), 건수
   let n = 0;
@@ -601,7 +624,8 @@ function keepHol(list) {   // 공휴일 → db.hol(같은 날은 덮어씀), 건
 function impCount() {
   const n = pane.querySelectorAll('.pl-imp-t input[data-ci]:checked').length;
   const b = pane.querySelector('[data-impgo]');
-  if (b) { b.disabled = !n; b.textContent = `고른 ${n}건 가져오기`; }
+  const o = pane.querySelectorAll('.pl-imp-t input[data-oi]:checked').length;
+  if (b) { b.disabled = !n && !o; b.textContent = `고른 ${n}건 가져오기${o ? ` · 옛 일정 ${o}건 지우기` : ''}`; }
 }
 async function impFile(f) {
   if (f.size > 30 * 1024 * 1024) { toast('30MB 이하 파일만 읽습니다'); return; }
@@ -690,11 +714,13 @@ function impText(txt, from) {
 }
 function impGo() {
   const pick = [...pane.querySelectorAll('.pl-imp-t input[data-ci]:checked')].map((x) => impCands[+x.dataset.ci]);
+  const drop = [...pane.querySelectorAll('.pl-imp-t input[data-oi]:checked')].map((x) => impOlds[+x.dataset.oi]);
+  drop.forEach((e) => { if (e.aios) db.aiosHide.push(aKey(e)); else db.mine = db.mine.filter((x) => x.id !== e.id); });
   const have = new Set(db.mine.map((e) => `${e.date}|${e.title}`));
   const add = pick.filter((c) => !have.has(`${c.date}|${c.title}`)).map((c) => ({ id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, date: c.date, end: c.end && c.end > c.date ? c.end : '', time: c.time || '', title: c.title, memo: '', done: false, src: 'AIOS', at: new Date().toISOString() }));
   db.mine.push(...add);
   if (!save()) return;
-  closeSide(); renderAll(); toast(`내 일정 ${add.length}건을 가져왔습니다(이 브라우저에만)`);
+  closeSide(); renderAll(); toast(`내 일정 ${add.length}건을 가져왔습니다${drop.length ? ` · 옛 일정 ${drop.length}건 지움` : ''}(이 브라우저에만)`);
 }
 function openImport() {
   impCands = [];
@@ -792,7 +818,7 @@ function wire() {
   });
   pane.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.matches('#plForm')) saveForm(e.target); else if (e.target.matches('#plStepForm')) saveStepForm(e.target); });   // form.id 는 name="id" 칸에 가려지므로 matches 로
   pane.addEventListener('change', (e) => {
-    if (e.target.dataset.ci !== undefined) { impCount(); return; }
+    if (e.target.dataset.ci !== undefined || e.target.dataset.oi !== undefined) { impCount(); return; }
     if (e.target.id === 'plImpFile') { const f = e.target.files[0]; if (f) impFile(f); return; }
     const c = e.target.closest('[data-done]');
     if (!c) return;
@@ -816,7 +842,7 @@ function wire() {
     if (d.add) { e.preventDefault(); openMine('', d.add); return; }
     if (d.edit) { openMine(d.edit); return; }
     if (d.impread !== undefined) { impText($('plImpText').value, 'paste'); return; }
-    if (d.impall !== undefined) { pane.querySelectorAll('.pl-imp-t input[data-ci]').forEach((x) => { x.checked = d.impall === '1'; }); impCount(); return; }
+    if (d.impall !== undefined) { pane.querySelectorAll('.pl-imp-t input[data-ci], .pl-imp-t input[data-oi]').forEach((x) => { x.checked = d.impall === '1'; }); impCount(); return; }
     if (d.impgo !== undefined) { impGo(); return; }
     if (d.sedit) { openStepEdit(d.sedit); return; }
     if (d.sreset) { delete db.over[d.sreset]; save(); renderAll(); openStep(d.sreset); toast('원래 일정으로 되돌렸습니다'); return; }

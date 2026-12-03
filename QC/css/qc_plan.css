@@ -230,3 +230,5 @@
 
 /* 오른쪽 도구 단추(새로고침·AIOS·가져오기·+ 내 일정·⋯) — 20% 작게(2026-12-03 사용자 지정) */
 .pl-bar .pl-tool, .pl-bar .pl-more > summary { padding: 5px 10px; font-size: 11px; border-radius: 7px; }
+.pl-imp-old { margin-top: 6px; color: var(--bad); }
+.pl-imp-t td.pl-strike { text-decoration: line-through; color: #7b8794; }
