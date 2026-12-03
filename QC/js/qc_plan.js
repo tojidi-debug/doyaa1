@@ -150,6 +150,7 @@ function skeleton() {
       <input id="plQ" class="qs-input pl-q" type="search" maxlength="40" placeholder="일정 · 감사인 · 주제 · 내 일정 찾기" aria-label="일정 찾기">
       <button id="plReset" class="qs-btn" type="button">초기화</button>
       <span class="qs-grow"></span>
+      <button id="plImp" class="qs-btn" type="button" title="AIOS.html 같은 내 캘린더 파일에서 내 일정 가져오기 — 이 PC 브라우저 안에서만 읽음">가져오기</button>
       <button id="plAdd" class="qs-btn qs-primary" type="button" title="이 브라우저에만 저장 — 다른 사람에게 보이지 않습니다">+ 내 일정</button>
       <details class="pl-more"><summary class="qs-btn" title="내 일정 백업·옮기기">⋯</summary>
         <div class="pl-menu">
@@ -472,6 +473,155 @@ function saveForm(f) {
   closeSide(); renderAll(); toast(i >= 0 ? '내 일정을 고쳤습니다' : '내 일정을 더했습니다');
 }
 
+/* ── 내 일정 가져오기(AIOS.html 등) — 파일은 이 브라우저 안에서만 읽고 어디에도 보내지 않는다(2026-12-03 사용자 지정) ──
+   읽는 모양: ① 「4일(금) 제목」 목록(+ 「26년 12월」 머리) ② 스크립트 속 {date:'2026-12-04', title:'…'} · {'2026-12-04': '…'} ③ 2026-12-04 / 2026.12.4 가 든 줄 ④ .ics */
+let impCands = [];
+const HOLI = /^(성탄절|신정|설날|설연휴|설 연휴|대체공휴일|추석|추석연휴|삼일절|3·1절|어린이날|현충일|광복절|개천절|한글날|부처님\s*오신\s*날|석가탄신일|근로자의\s*날|선거일)$/;
+const WDS = '일월화수목금토';
+const unq = (x) => x.replace(/^["'`]|["'`]$/g, '').replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\n/g, ' ').replace(/\\(.)/g, '$1');
+const iso = (y, m, d) => { const t = new Date(y, m - 1, d); return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d ? ymd(t) : ''; };
+const yy = (y) => (Number(y) < 100 ? 2000 + Number(y) : Number(y));
+
+function fromIcs(txt) {
+  const out = [];
+  txt.replace(/\r?\n[ \t]/g, '').split(/BEGIN:VEVENT/).slice(1).forEach((b) => {
+    const g = (k) => (b.match(new RegExp(`^${k}[^:\\n]*:(.*)$`, 'm')) || [])[1] || '';
+    const ds = g('DTSTART').match(/(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/), de = g('DTEND').match(/(\d{4})(\d{2})(\d{2})(T)?/);
+    if (!ds) return;
+    const date = iso(+ds[1], +ds[2], +ds[3]);
+    let end = '';
+    if (de) { const e = new Date(+de[1], +de[2] - 1, +de[3]); if (!de[4]) e.setDate(e.getDate() - 1); end = ymd(e) > date ? ymd(e) : ''; }
+    out.push({ date, end, time: ds[4] ? `${ds[4]}:${ds[5]}` : '', title: g('SUMMARY').replace(/\\([,;\\])/g, '$1').replace(/\\n/gi, ' ').trim() });
+  });
+  return out;
+}
+
+function fromScripts(src) {
+  const out = [];
+  const TITLE = /\b(?:title|text|name|label|summary|content|subject|memo|desc|event|task)\b["']?\s*:\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/;
+  // {date:'2026-12-04', title:'…', end:'…', time:'…'}
+  const re2 = /\{[^{}]{0,600}?\b(?:date|start|day|when|dt|startDate)\b["']?\s*:\s*["'](\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2}))?[^"']*["'][^{}]{0,600}?\}/g;
+  let m;
+  while ((m = re2.exec(src))) {
+    const t = m[0].match(TITLE);
+    if (!t) continue;
+    const e = m[0].match(/\b(?:end|endDate|to|until)\b["']?\s*:\s*["'](\d{4})-(\d{1,2})-(\d{1,2})/), tm = m[0].match(/\btime\b["']?\s*:\s*["'](\d{1,2}:\d{2})/);
+    out.push({ date: iso(+m[1], +m[2], +m[3]), end: e ? iso(+e[1], +e[2], +e[3]) : '', time: tm ? tm[1].padStart(5, '0') : (m[4] ? `${m[4].padStart(2, '0')}:${m[5]}` : ''), title: unq(t[2]) });
+  }
+  // {'2026-12-04': '제목'} · ['a','b'] · {title:…}
+  const re1 = /["'](\d{4})-(\d{2})-(\d{2})["']\s*:\s*(\[[^\]]{0,800}\]|"(?:\\.|[^"\\\n]){1,160}"|'(?:\\.|[^'\\\n]){1,160}'|\{[^{}]{0,600}\})/g;
+  while ((m = re1.exec(src))) {
+    const date = iso(+m[1], +m[2], +m[3]), v = m[4];
+    if (v[0] === '[') (v.match(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g) || []).forEach((x) => out.push({ date, end: '', time: '', title: unq(x) }));
+    else if (v[0] === '{') { const t = v.match(TITLE); if (t) out.push({ date, end: '', time: '', title: unq(t[2]) }); }
+    else out.push({ date, end: '', time: '', title: unq(v) });
+  }
+  return out;
+}
+
+function fromText(txt, base) {
+  const out = [];
+  const head = txt.match(/(\d{2,4})\s*년\s*(\d{1,2})\s*월/);
+  let [by, bm] = base ? base.split('-').map(Number) : [0, 0];
+  if (head && !base) { by = yy(head[1]); bm = +head[2]; }
+  // 「4일(금) 제목」 — 다음 「N일(요)」 또는 줄 끝까지가 제목
+  const lines = txt.split(/\n/).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const flat = lines.join('\n');
+  const tok = /(\d{1,2})\s*일\s*\(([일월화수목금토])\)/g;
+  const hits = [...flat.matchAll(tok)];
+  if (by && bm) hits.forEach((h, i) => {
+    const restAll = flat.slice(h.index + h[0].length, i + 1 < hits.length ? hits[i + 1].index : undefined);
+    const parts = restAll.split('\n').map((x) => x.trim());
+    const title = (parts[0] || parts.find(Boolean) || '').slice(0, 80);
+    const date = iso(by, bm, +h[1]);
+    if (!date || !title) return;
+    out.push({ date, end: '', time: (title.match(/(\d{1,2}):(\d{2})/) || [])[0] || '', title, warn: WDS[parse(date).getDay()] !== h[2] ? '요일 안 맞음' : '' });
+  });
+  // 날짜가 든 줄(2026-12-04 · 2026.12.4 · 2026/12/4)
+  lines.forEach((l) => {
+    const d = l.match(/(20\d{2})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})\.?/);
+    if (!d) return;
+    const title = l.replace(d[0], '').replace(/^[\s\-*•·|:]+|\[[ xX]\]|📅|⏳|🛫|✅/g, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if (title && !/^\(?[일월화수목금토]\)?$/.test(title)) out.push({ date: iso(+d[1], +d[2], +d[3]), end: '', time: '', title });
+  });
+  return { out, base: by && bm ? `${by}-${pad(bm)}` : '' };
+}
+
+function htmlText(html) {
+  const d = new DOMParser().parseFromString(html, 'text/html');   // 스크립트는 돌리지 않는다(글만 읽음)
+  d.querySelectorAll('script,style,noscript,template,svg').forEach((e) => e.remove());
+  d.querySelectorAll('br').forEach((b) => b.replaceWith('\n'));
+  d.body?.querySelectorAll('*').forEach((e) => { if (/^(DIV|P|LI|TR|TD|TH|H\d|SECTION|ARTICLE|HEADER|FOOTER|UL|OL|TABLE|BUTTON)$/.test(e.tagName)) e.append('\n'); });
+  return d.body ? d.body.textContent : '';
+}
+
+function impShow(list, base, from) {
+  const seen = new Set(), have = new Set(db.mine.map((e) => `${e.date}|${e.title}`));
+  impCands = list.filter((c) => c.date && c.title).map((c) => ({ ...c, title: c.title.replace(/\s+/g, ' ').trim().slice(0, 80) }))
+    .filter((c) => { const k = `${c.date}|${c.title}`; if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((c) => ({ ...c, state: have.has(`${c.date}|${c.title}`) ? '이미 있음' : HOLI.test(c.title) || HOLIDAYS[c.date] === c.title ? '휴일' : c.warn || '' }));
+  if (base) $('plImpBase').value = base;
+  $('plImpOut').innerHTML = impCands.length ? `
+    <div class="pl-imp-h"><b>${impCands.length}건</b> 찾음 <span class="qs-muted">(${esc(from)})</span><span class="qs-grow"></span>
+      <button type="button" class="pl-mini" data-impall="1">모두</button><button type="button" class="pl-mini" data-impall="0">없음</button></div>
+    <div class="pl-imp-w"><table class="qs-table pl-imp-t"><tbody>${impCands.map((c, i) => `<tr class="${c.state ? 'is-dim' : ''}">
+      <td class="c"><input type="checkbox" data-ci="${i}"${c.state === '' || c.state === '요일 안 맞음' ? ' checked' : ''} aria-label="가져오기"></td>
+      <td>${esc(range(c.date, c.end))}</td><td class="pl-firm" title="${esc(c.title)}">${esc(c.time && !c.title.includes(c.time) ? `${c.time} ` : '')}${esc(c.title)}</td><td class="qs-muted">${esc(c.state)}</td></tr>`).join('')}</tbody></table></div>`
+    : '<p class="pl-msg">일정을 찾지 못했습니다. AIOS 화면 아래 일정 목록(예: 「4일(금) 건강검진」)을 복사해 아래 칸에 붙여넣고 [읽기]를 눌러 보세요.</p>';
+  impCount();
+}
+function impCount() {
+  const n = pane.querySelectorAll('.pl-imp-t input[data-ci]:checked').length;
+  const b = pane.querySelector('[data-impgo]');
+  if (b) { b.disabled = !n; b.textContent = `고른 ${n}건 가져오기`; }
+}
+async function impFile(f) {
+  if (f.size > 30 * 1024 * 1024) { toast('30MB 이하 파일만 읽습니다'); return; }
+  const txt = await f.text();
+  const base = $('plImpBase').value;
+  let list = [], b = '';
+  if (/\.ics$/i.test(f.name) || /BEGIN:VCALENDAR/.test(txt)) list = fromIcs(txt);
+  else if (/<html|<body|<div|<script/i.test(txt)) {
+    const t = fromText(htmlText(txt), '');
+    b = t.base;
+    const sc = fromScripts(txt);
+    list = [...sc, ...t.out.filter((x) => !sc.length || x.warn !== undefined)];
+    if (!list.length) list = t.out;
+  } else { const t = fromText(txt, ''); list = t.out; b = t.base; }
+  impShow(list, b || base, f.name);
+}
+function impText(txt, from) {
+  const base = $('plImpBase').value;
+  const hasHead = /(\d{2,4})\s*년\s*(\d{1,2})\s*월/.test(txt);
+  const t = /BEGIN:VCALENDAR/.test(txt) ? { out: fromIcs(txt), base: '' } : fromText(txt, hasHead ? '' : base);
+  impShow(t.out, t.base, from === 'paste' ? '붙여넣은 글' : from);
+}
+function impGo() {
+  const pick = [...pane.querySelectorAll('.pl-imp-t input[data-ci]:checked')].map((x) => impCands[+x.dataset.ci]);
+  const have = new Set(db.mine.map((e) => `${e.date}|${e.title}`));
+  const add = pick.filter((c) => !have.has(`${c.date}|${c.title}`)).map((c) => ({ id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`, date: c.date, end: c.end && c.end > c.date ? c.end : '', time: c.time || '', title: c.title, memo: '', done: false, src: 'AIOS', at: new Date().toISOString() }));
+  db.mine.push(...add);
+  if (!save()) return;
+  closeSide(); renderAll(); toast(`내 일정 ${add.length}건을 가져왔습니다(이 브라우저에만)`);
+}
+function openImport() {
+  impCands = [];
+  openSide(`<div class="pl-side-h"><div><span class="pl-step pl-c-mine">${MINE}</span> <span class="qs-muted">파일은 이 PC 브라우저 안에서만 읽습니다 — 서버·홈페이지로 보내지 않음</span>
+      <h3 id="plSideT">내 일정 가져오기</h3></div><button type="button" class="pl-x" data-close aria-label="닫기">✕</button></div>
+    <div class="pl-side-b pl-form">
+      <label>① 파일 고르기 <small>AIOS.html · 캘린더(.ics) · 메모(.md·.txt)</small>
+        <input id="plImpFile" type="file" class="qs-input" accept=".html,.htm,.ics,.md,.txt,text/html,text/calendar,text/plain"></label>
+      <label>② 또는 붙여넣기 <small>AIOS 캘린더 아래 일정 목록을 복사해서</small>
+        <textarea id="plImpText" class="qs-input" rows="4" placeholder="26년 12월&#10;4일(금) [건강검진] => 용산&#10;7일(월) 답변서 기한"></textarea></label>
+      <div class="pl-imp-row"><label>기준 연월 <small>「4일(금)」처럼 달이 없을 때</small><input id="plImpBase" type="month" class="qs-input" value="${esc(st.ym || today().slice(0, 7))}"></label>
+        <button type="button" class="qs-btn" data-impread>읽기</button></div>
+      <div id="plImpOut"></div>
+      <p class="qs-muted pl-imp-tip">휴일·이미 있는 일정은 빼고 체크됩니다. 다시 가져와도 같은 날·같은 제목은 겹치지 않습니다.</p>
+    </div>
+    <div class="pl-side-f"><span class="qs-grow"></span><button type="button" class="qs-btn" data-close>닫기</button><button type="button" class="qs-btn qs-primary" data-impgo disabled>고른 0건 가져오기</button></div>`);
+}
+
 function openNotice() {
   openSide(`<div class="pl-side-h"><div><h3 id="plSideT">핵심 공지 요약</h3></div><button type="button" class="pl-x" data-close aria-label="닫기">✕</button></div>
     <div class="pl-side-b">${NOTICE.map((n) => `${banner(n)}${n.step ? `<p class="pl-r"><a href="#" data-open="${n.step}" data-kind="step">관련 일정 →</a></p>` : ''}`).join('')}</div>
@@ -519,6 +669,7 @@ function wire() {
   $('plQ').addEventListener('input', (e) => { st.q = e.target.value; renderView(); });
   $('plNoticeBtn').addEventListener('click', openNotice);
   $('plAdd').addEventListener('click', () => openMine('', ''));
+  $('plImp').addEventListener('click', openImport);
   $('plShade').addEventListener('click', closeSide);
   $('plReset').addEventListener('click', () => { st.q = ''; st.role = 'ALL'; $('plQ').value = ''; renderAll(); });
   $('plLink').addEventListener('click', async () => {
@@ -535,6 +686,8 @@ function wire() {
   });
   pane.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.matches('#plForm')) saveForm(e.target); else if (e.target.matches('#plStepForm')) saveStepForm(e.target); });   // form.id 는 name="id" 칸에 가려지므로 matches 로
   pane.addEventListener('change', (e) => {
+    if (e.target.dataset.ci !== undefined) { impCount(); return; }
+    if (e.target.id === 'plImpFile') { const f = e.target.files[0]; if (f) impFile(f); return; }
     const c = e.target.closest('[data-done]');
     if (!c) return;
     if (c.dataset.kind === 'mine') { const m = db.mine.find((x) => x.id === c.dataset.done); if (m) { m.done = c.checked; save(); } }
@@ -555,6 +708,9 @@ function wire() {
     if (d.mv) { const ms = months(); st.ym = ms[Math.max(0, Math.min(ms.length - 1, ms.indexOf(st.ym) + Number(d.mv)))]; renderCal(); return; }
     if (d.add) { e.preventDefault(); openMine('', d.add); return; }
     if (d.edit) { openMine(d.edit); return; }
+    if (d.impread !== undefined) { impText($('plImpText').value, 'paste'); return; }
+    if (d.impall !== undefined) { pane.querySelectorAll('.pl-imp-t input[data-ci]').forEach((x) => { x.checked = d.impall === '1'; }); impCount(); return; }
+    if (d.impgo !== undefined) { impGo(); return; }
     if (d.sedit) { openStepEdit(d.sedit); return; }
     if (d.sreset) { delete db.over[d.sreset]; save(); renderAll(); openStep(d.sreset); toast('원래 일정으로 되돌렸습니다'); return; }
     if (d.shide) {

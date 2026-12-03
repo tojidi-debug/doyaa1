@@ -209,3 +209,12 @@
 .pl-memo2 { white-space: pre-wrap; }
 .pl-form label small { font-weight: 400; color: var(--qs-soft); margin-left: 4px; }
 .pl-form label .pl-role { align-self: flex-start; }
+
+/* 내 일정 가져오기 */
+.pl-imp-row { display: flex; align-items: flex-end; gap: 8px; }
+.pl-imp-row label { flex: 1; }
+.pl-imp-h { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.pl-imp-w { max-height: 42vh; overflow: auto; border: 1px solid var(--qs-line); border-radius: 8px; }
+.pl-imp-t { font-size: 12.5px; } .pl-imp-t th, .pl-imp-t td { padding: 4px 6px; }
+.pl-imp-t tr.is-dim td { color: #94a3b8; }
+.pl-imp-tip { margin: 0; font-size: 12px; }
