@@ -114,18 +114,18 @@ function skeleton() {
   <section class="qs-card pl-head">
     <div class="pl-top">
       <span class="pl-fy">FY26</span>
-      <h2>품감업무일정 <small>감사인 감리 · 2026.12 ~ 2027.2</small></h2>
-      <span class="qs-grow"></span>
-      <label class="pl-who">담당자
-        <input id="plWho" class="qs-input" list="plPeople" maxlength="10" placeholder="이름 (상근 ${PEOPLE.length}명)" autocomplete="off">
+      <h2 title="감사인 감리 · 2026.12 ~ 2027.2">품감업무일정</h2>
+      <label class="pl-who">
+        <input id="plWho" class="qs-input" list="plPeople" maxlength="10" placeholder="담당자 (상근 ${PEOPLE.length}명)" aria-label="담당자" autocomplete="off">
         <datalist id="plPeople">${PEOPLE.map((p) => `<option value="${esc(p)}">`).join('')}</datalist>
       </label>
       <span id="plQuick" class="pl-quick"></span>
       <span class="pl-prog" title="고른 담당자 기본 일정 중 완료 표시한 수"><i><b id="plBar"></b></i><em id="plProg">0/0</em></span>
-      <button id="plNoticeBtn" class="qs-btn" type="button">공지 요약</button>
-      <button id="plLink" class="qs-btn" type="button" title="이 담당자 화면으로 바로 여는 주소 복사">링크 복사</button>
+      <span class="qs-grow"></span>
+      <span id="plNext" class="pl-next"></span>
+      <button id="plNoticeBtn" class="qs-btn pl-sm" type="button" title="핵심 공지 요약">공지</button>
+      <button id="plLink" class="qs-btn pl-sm" type="button" title="이 담당자 화면으로 바로 여는 주소 복사">링크</button>
     </div>
-    <div id="plNext" class="pl-next"></div>
     <div id="plKpi" class="pl-kpis" role="group" aria-label="역할로 거르기"></div>
   </section>
   <section class="qs-card pl-body">
@@ -168,8 +168,8 @@ function renderHead() {
   const t = today();
   const nx = list.find((i) => (i.end || i.date) >= t && !(i.kind === 'step' ? done.has(i.id) : i.done));
   $('plNext').innerHTML = nx
-    ? `<span class="pl-dd">${dday(nx.date)}</span> 다음 할 일 <a href="#" data-open="${esc(nx.id)}" data-kind="${nx.kind}">${esc(nx.displayDate)} · ${esc(nx.shortTitle)}</a> <span class="qs-muted">${esc(roleShort(nx.roles))}</span>`
-    : '<span class="qs-muted">남은 일정이 없습니다.</span>';
+    ? `<span class="pl-dd">${dday(nx.date)}</span><a href="#" data-open="${esc(nx.id)}" data-kind="${nx.kind}" title="다음 할 일 · ${esc(roleShort(nx.roles))}">${esc(nx.displayDate)} ${esc(nx.shortTitle)}</a>`
+    : '<span class="qs-muted">남은 일정 없음</span>';
   // 역할 칩(숫자 = 맡은 감사인 수 · 일정 수)
   const cnt = (r) => list.filter((i) => i.roles.includes(r)).length;
   const defs = [['ALL', st.user ? `전체 <b>${prof.firms}개사</b>` : `전체 일정 <b>${list.length}</b>`]];
