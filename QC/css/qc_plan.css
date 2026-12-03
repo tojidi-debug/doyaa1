@@ -1,13 +1,13 @@
 /* [품감] 품감업무일정 탭(GitHub 사이트 전용) — QC 공통 css(qs-*) 위에 이 탭만의 칸. 표시는 되도록 한 줄(넘치면 …·마우스 오버) */
-#tab-plan {
-  --pl-lead: #3b4fc4; --pl-lead-s: #eef0fd; --pl-lead-b: #c9cff5;
-  --pl-mem: #12805a;  --pl-mem-s: #e8f6ef;  --pl-mem-b: #bfe3cf;
-  --pl-r1: #a15c00;   --pl-r1-s: #fff5e3;   --pl-r1-b: #f2d49b;
-  --pl-r2: #7b3bb8;   --pl-r2-s: #f5edfd;   --pl-r2-b: #dcc6f2;
-  --pl-rl: #a3268f;   --pl-rl-s: #fcecf9;   --pl-rl-b: #efc3e6;
-  --pl-tp: #b4233f;   --pl-tp-s: #fdecef;   --pl-tp-b: #f3c2cb;
-  --pl-com: #475569;  --pl-com-s: #f1f5f9;  --pl-com-b: #d5dde6;
-  --pl-mine: #0b7a86; --pl-mine-s: #e6f7f8; --pl-mine-b: #9fd8de;
+#tab-plan {   /* 색(2026-12-03 사용자 지정): 개인 일정 파랑 · 팀장(조직) 노랑 · 팀원(개별) 핑크 · 리뷰(1차·2차·팀장검토) 회색 · 그 외(주제·회의·공지) 연한 초록 */
+  --pl-lead: #8a6100; --pl-lead-s: #fff3c4; --pl-lead-b: #efd06a;
+  --pl-mem: #b0306b;  --pl-mem-s: #fde3ee;  --pl-mem-b: #f2b3cd;
+  --pl-r1: #4b5563;   --pl-r1-s: #eceff3;   --pl-r1-b: #c8cfd8;
+  --pl-r2: #4b5563;   --pl-r2-s: #eceff3;   --pl-r2-b: #c8cfd8;
+  --pl-rl: #4b5563;   --pl-rl-s: #eceff3;   --pl-rl-b: #c8cfd8;
+  --pl-tp: #2f7a3d;   --pl-tp-s: #e4f5e1;   --pl-tp-b: #b2deaa;
+  --pl-com: #2f7a3d;  --pl-com-s: #e4f5e1;  --pl-com-b: #b2deaa;
+  --pl-mine: #2a64b0; --pl-mine-s: #ebf3ff; --pl-mine-b: #bcd5f5;
 }
 /* 역할 색(글자·바탕·테두리) */
 #tab-plan .pl-c-lead { --c: var(--pl-lead); --s: var(--pl-lead-s); --b: var(--pl-lead-b); }
@@ -16,7 +16,8 @@
 #tab-plan .pl-c-r2   { --c: var(--pl-r2);   --s: var(--pl-r2-s);   --b: var(--pl-r2-b); }
 #tab-plan .pl-c-rl   { --c: var(--pl-rl);   --s: var(--pl-rl-s);   --b: var(--pl-rl-b); }
 #tab-plan .pl-c-tp   { --c: var(--pl-tp);   --s: var(--pl-tp-s);   --b: var(--pl-tp-b); }
-#tab-plan .pl-c-com, #tab-plan .pl-c-all { --c: var(--pl-com); --s: var(--pl-com-s); --b: var(--pl-com-b); }
+#tab-plan .pl-c-com { --c: var(--pl-com); --s: var(--pl-com-s); --b: var(--pl-com-b); }
+#tab-plan .pl-c-all { --c: #475569; --s: #f1f5f9; --b: #d5dde6; }
 #tab-plan .pl-c-mine { --c: var(--pl-mine); --s: var(--pl-mine-s); --b: var(--pl-mine-b); }
 
 /* 머리 카드 */
@@ -70,7 +71,7 @@
 .pl-pills button.is-on { background: var(--qs-navy); border-color: var(--qs-navy); color: #fff; font-weight: 700; }
 .pl-legend { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; font-size: 11.5px; color: var(--qs-soft); }
 .pl-legend i { display: inline-block; width: 9px; height: 9px; margin-left: 4px; border-radius: 3px; background: var(--s); border: 1px solid var(--c); vertical-align: -1px; }
-.pl-legend i.pl-c-mine { border-style: dashed; }
+
 .pl-cal { border: 1px solid var(--qs-line); border-radius: 10px; overflow: hidden; background: var(--qs-line); display: flex; flex-direction: column; gap: 1px; }
 .pl-wdrow, .pl-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); column-gap: 1px; }
 /* 한 주 = 한 줄: 날짜 칸은 바탕(모든 줄을 덮음), 일정 막대는 그 위에 — 여러 날 일은 칸을 합쳐 하나로(2026-12-03 사용자 지정) */
@@ -81,14 +82,16 @@
 .pl-ev.cut-l { margin-left: 0; border-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .pl-ev.cut-r { margin-right: 0; border-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .pl-span { margin-left: 4px; font-weight: 500; opacity: .75; }
-.pl-wd { padding: 3px 0; background: var(--primary-soft); text-align: center; font-size: 12px; font-weight: 700; }
+.pl-wd { padding: 3px 0; background: var(--primary-soft); text-align: center; font-size: 12.7px; font-weight: 700; }
 .pl-wd.is-sun, .pl-day.is-sun .pl-dn b { color: #d0302f; } .pl-wd.is-sat, .pl-day.is-sat .pl-dn b { color: #2563eb; }
 .pl-day { min-width: 0; padding: 3px 4px 4px; background: #fff; }
-.pl-day.is-out { background: #f8fafc; }
-.pl-day.is-hol { background: #fff7f7; }
+.pl-day.is-out { background: #fafbfc; }
+.pl-day.is-wkend { background: #f1f3f6; }
+.pl-day.is-hol { background: #f9c6d8; }
+.pl-day.is-hol .pl-dn small { color: #a3123f; font-weight: 700; }
 .pl-day.is-today { box-shadow: inset 0 0 0 2px var(--qs-primary); }
 .pl-dn { display: flex; align-items: center; gap: 4px; min-width: 0; height: 18px; }
-.pl-dn b { font-size: 12px; }
+.pl-dn b { font-size: 12.7px; }
 .pl-day.is-today .pl-dn b { padding: 0 6px; border-radius: 99px; background: var(--qs-primary); color: #fff; }
 .pl-dn small { flex: 1; min-width: 0; font-size: 10.5px; color: #d0302f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl-plus { margin-left: auto; width: 20px; height: 20px; padding: 0; border: 1px dashed transparent; border-radius: 6px; background: none; color: var(--pl-mine); font-size: 14px; line-height: 1; cursor: pointer; opacity: 0; }
@@ -96,7 +99,7 @@
 @media (hover: none) { .pl-plus { opacity: .55; } }
 .pl-ev { display: block; width: 100%; min-width: 0; padding: 1px 5px; border: 1px solid var(--b); border-radius: 5px; background: var(--s); color: var(--c); font-size: 11.5px; font-weight: 600; line-height: 1.35; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .pl-ev:hover { filter: brightness(.97); border-color: var(--c); }
-.pl-ev.pl-c-mine { border-style: dashed; }
+
 .pl-ev.is-done { opacity: .5; text-decoration: line-through; }
 .pl-month-list { display: none; flex-wrap: wrap; gap: 6px; margin-top: 8px; }   /* 넓은 화면은 칸 안 제목으로 충분 — 좁은 화면만 */
 .pl-month-list .pl-ev { width: auto; max-width: 100%; padding: 4px 10px; font-size: 12.5px; }
@@ -136,7 +139,7 @@
 .pl-side-h > div { flex: 1; min-width: 0; }
 .pl-side-h h3 { margin: 4px 0 2px; font-size: 17px; color: var(--qs-navy); }
 .pl-step { display: inline-block; padding: 1px 8px; border-radius: 6px; background: var(--qs-navy); color: #fff; font-size: 11.5px; font-weight: 800; }
-.pl-step.pl-c-mine { background: var(--pl-mine); }
+.pl-step.pl-c-mine { background: var(--pl-mine-s); color: var(--pl-mine); border: 1px solid var(--pl-mine-b); }
 .pl-x { width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; font-size: 15px; cursor: pointer; color: var(--qs-soft); }
 .pl-x:hover { background: #e9eff5; }
 .pl-side-b { flex: 1; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
@@ -218,3 +221,9 @@
 .pl-imp-t { font-size: 12.5px; } .pl-imp-t th, .pl-imp-t td { padding: 4px 6px; }
 .pl-imp-t tr.is-dim td { color: #94a3b8; }
 .pl-imp-tip { margin: 0; font-size: 12px; }
+
+/* AIOS 연결 단추 */
+.pl-aios { color: var(--pl-mine); border-color: var(--pl-mine-b); }
+.pl-aios.is-ask { background: var(--pl-mine-s); border-color: var(--pl-mine); font-weight: 700; }
+
+.pl-refresh { padding: 5px 10px; }

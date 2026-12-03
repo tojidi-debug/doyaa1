@@ -35,6 +35,8 @@ function load() {
       mine: Array.isArray(o.mine) ? o.mine.filter((e) => e && okDate(e.date) && e.title) : [],
       done: o.done && typeof o.done === 'object' ? o.done : {},
       over: o.over && typeof o.over === 'object' ? o.over : {},
+      aios: o.aios && Array.isArray(o.aios.list) ? o.aios : null,           // AIOS.html 에서 마지막으로 읽은 일정(읽을 때마다 통째로 바꿈)
+      aiosHide: Array.isArray(o.aiosHide) ? o.aiosHide : [], aiosDone: Array.isArray(o.aiosDone) ? o.aiosDone : [],
     };
   } catch { /* 읽지 못하면 빈 상태로 — 화면은 그대로 돈다 */ }
 }
@@ -75,6 +77,14 @@ function stepOf(id) {
 }
 const allSteps = () => STEPS.map((x) => stepOf(x.id)).filter((x) => !x.hidden);
 
+/* AIOS.html 일정 — id 는 a:날짜|제목. 지운 것(aiosHide)·이미 내 일정에 같은 것은 빼고 */
+const aKey = (e) => `${e.date}|${e.title}`;
+function aiosList() {
+  if (!db.aios) return [];
+  const hide = new Set(db.aiosHide), done = new Set(db.aiosDone), have = new Set(db.mine.map(aKey));
+  return db.aios.list.filter((e) => !hide.has(aKey(e)) && !have.has(aKey(e))).map((e) => ({ ...e, id: `a:${aKey(e)}`, aios: true, memo: '', done: done.has(aKey(e)) }));
+}
+
 /* 지금 담당자의 일정(기본 단계 + 내 일정) — 담당자를 안 골랐으면 전체 단계 */
 function items() {
   const prof = st.user ? profile(st.user) : null;
@@ -82,7 +92,7 @@ function items() {
     const roles = prof ? s.applicableRoles.filter((r) => prof.roles.has(r)) : s.applicableRoles;
     return roles.length ? { ...s, kind: 'step', roles } : null;
   }).filter(Boolean);
-  const mine = db.mine.map((e) => ({ ...e, kind: 'mine', roles: [MINE], shortTitle: e.title, displayDate: dayText(e.date) + (e.end && e.end > e.date ? `~${dayText(e.end)}` : '') }));
+  const mine = [...db.mine, ...aiosList()].map((e) => ({ ...e, kind: 'mine', roles: [MINE], shortTitle: e.title, displayDate: dayText(e.date) + (e.end && e.end > e.date ? `~${dayText(e.end)}` : '') }));
   return { prof, list: [...steps, ...mine].sort((a, b) => a.date.localeCompare(b.date) || (a.kind === 'mine') - (b.kind === 'mine') || (a.time || '').localeCompare(b.time || '')) };
 }
 
@@ -150,6 +160,8 @@ function skeleton() {
       <input id="plQ" class="qs-input pl-q" type="search" maxlength="40" placeholder="일정 · 감사인 · 주제 · 내 일정 찾기" aria-label="일정 찾기">
       <button id="plReset" class="qs-btn" type="button">초기화</button>
       <span class="qs-grow"></span>
+      <button id="plRefresh" class="qs-btn pl-refresh" type="button" title="새로고침 — AIOS.html 다시 읽고 화면 새로 그리기">⟳ 새로고침</button>
+      <button id="plAios" class="qs-btn pl-aios" type="button">AIOS 연결</button><input id="plAiosFile" type="file" accept=".html,.htm,.ics,.md,.txt" hidden>
       <button id="plImp" class="qs-btn" type="button" title="AIOS.html 같은 내 캘린더 파일에서 내 일정 가져오기 — 이 PC 브라우저 안에서만 읽음">가져오기</button>
       <button id="plAdd" class="qs-btn qs-primary" type="button" title="이 브라우저에만 저장 — 다른 사람에게 보이지 않습니다">+ 내 일정</button>
       <details class="pl-more"><summary class="qs-btn" title="내 일정 백업·옮기기">⋯</summary>
@@ -157,6 +169,7 @@ function skeleton() {
           <button id="plExport" type="button">내 일정 백업 파일로 저장</button>
           <label>백업 파일 불러오기<input id="plImport" type="file" accept=".json,application/json" hidden></label>
           <button id="plWipe" type="button">내 일정 모두 지우기</button>
+          <button id="plAiosOff" type="button" hidden>AIOS 연결 끊기</button>
           <button id="plRestore" type="button" data-srestore="hidden">지운 기본 일정 되살리기</button>
           <button id="plRestoreAll" type="button" data-srestore="all">기본 일정 모두 원래대로</button>
           <p>내 일정·완료 표시·기본 일정 고친 것은 이 컴퓨터 브라우저에만 저장됩니다(다른 사람·서버에 보내지 않음). 다른 PC로 옮길 때만 백업 파일을 쓰세요.</p>
@@ -201,7 +214,7 @@ function renderHead() {
     Object.keys(FIELD).concat('주제담당').forEach((r) => defs.push([r, `${ROLE[r][0]} <b>${cnt(r)}</b>`]));
   }
   defs.push(['공통·회의', `회의·공지 <b>${cnt('공통·회의')}</b>`]);
-  defs.push([MINE, `${MINE} <b>${db.mine.length}</b>`]);
+  defs.push([MINE, `${MINE} <b>${db.mine.length + aiosList().length}</b>`]);
   $('plKpi').innerHTML = defs.map(([k, label]) => {
     const c = k === 'ALL' ? 'all' : k === 'REV' ? 'r2' : (ROLE[k] || ROLE['공통·회의'])[1];
     return `<button type="button" data-role="${esc(k)}" class="pl-k pl-c-${c}${st.role === k ? ' is-on' : ''}" aria-pressed="${st.role === k}">${label}</button>`;
@@ -244,7 +257,8 @@ function renderCal() {
     const cells = ds.map((k, i) => {
       const d = Number(k.slice(8)), hol = HOLIDAYS[k];
       if (k.slice(0, 7) !== st.ym) return `<div class="pl-day is-out" style="grid-column:${i + 1}"></div>`;
-      const cls = ['pl-day', hol || i === 0 ? 'is-sun' : i === 6 ? 'is-sat' : '', hol ? 'is-hol' : '', k === t ? 'is-today' : ''].filter(Boolean).join(' ');
+      const wk = i === 0 || i === 6;   // 토·일은 연한 회색 바탕, 평일 휴일(대체공휴일 포함)은 진한 핑크 바탕(2026-12-03 사용자 지정)
+      const cls = ['pl-day', hol || i === 0 ? 'is-sun' : i === 6 ? 'is-sat' : '', wk ? 'is-wkend' : '', hol && !wk ? 'is-hol' : '', k === t ? 'is-today' : ''].filter(Boolean).join(' ');
       return `<div class="${cls}" style="grid-column:${i + 1}"><div class="pl-dn"><b>${d}</b>${hol ? `<small>${esc(hol)}</small>` : ''}<button type="button" class="pl-plus" data-add="${k}" title="${m}.${d} 내 일정 추가" aria-label="${m}월 ${d}일 내 일정 추가">+</button></div></div>`;
     }).join('');
     const bars = evs.map((e) => evBtn(e.it, done, `grid-column:${e.s0 + 1} / span ${e.e0 - e.s0 + 1};grid-row:${e.lane + 2}`, (e.e0 > e.s0 ? ' is-multi' : '') + (e.cutL ? ' cut-l' : '') + (e.cutR ? ' cut-r' : ''))).join('');
@@ -258,7 +272,7 @@ function renderCal() {
       <button type="button" class="qs-btn pl-nav" data-mv="1" aria-label="다음 달"${ms.indexOf(st.ym) >= ms.length - 1 ? ' disabled' : ''}>›</button>
       <span class="pl-pills">${ms.map((x) => `<button type="button" data-ym="${x}" class="${x === st.ym ? 'is-on' : ''}">${Number(x.slice(5))}월</button>`).join('')}</span>
       <span class="qs-grow"></span>
-      <span class="pl-legend">${['lead', 'mem', 'r1', 'r2', 'tp', 'com', 'mine'].map((c) => `<i class="pl-c-${c}"></i>${{ lead: '팀장', mem: '팀원', r1: '1차', r2: '2차·팀장검토', tp: '주제', com: '회의·공지', mine: MINE }[c]}`).join(' ')}</span>
+      <span class="pl-legend">${['lead', 'mem', 'r1', 'com', 'mine'].map((c) => `<i class="pl-c-${c}"></i>${{ lead: '팀장(조직)', mem: '팀원(개별)', r1: '리뷰', com: '그 외', mine: MINE }[c]}`).join(' ')}</span>
     </div>
     <div class="pl-cal"><div class="pl-wdrow">${WD.map((w, i) => `<div class="pl-wd${i === 0 ? ' is-sun' : i === 6 ? ' is-sat' : ''}">${w}</div>`).join('')}</div>${weeks.join('')}</div>
     <div class="pl-month-list">${inMonth.length ? inMonth.map((it) => evBtn({ ...it, shortTitle: `${it.displayDate} ${it.shortTitle}` }, done)).join('') : '<span class="qs-muted">이 달 일정 없음</span>'}</div>`;
@@ -337,7 +351,7 @@ function renderAsg() {
   $('plView').innerHTML = `<div class="pl-cards">${cards.join('') || '<p class="qs-muted">배정 항목 없음</p>'}</div>`;
 }
 
-function renderAll() { renderHead(); renderView(); }
+function renderAll() { renderHead(); renderView(); aiosBtn(); }
 
 /* ── 옆 창: 기본 일정 상세 · 내 일정 쓰기 ── */
 function openSide(html) {
@@ -438,10 +452,10 @@ function saveStepForm(f) {
 }
 
 function openMine(id, date) {
-  const e = db.mine.find((x) => x.id === id) || { id: '', date: date || (st.ym && !today().startsWith(st.ym) ? `${st.ym}-01` : today()), end: '', time: '', title: '', memo: '', done: false };
+  const e = db.mine.find((x) => x.id === id) || aiosList().find((x) => x.id === id) || { id: '', date: date || (st.ym && !today().startsWith(st.ym) ? `${st.ym}-01` : today()), end: '', time: '', title: '', memo: '', done: false };
   openSide(`
     <form id="plForm" class="pl-form" autocomplete="off">
-      <div class="pl-side-h"><div><span class="pl-step pl-c-mine">${MINE}</span> <span class="qs-muted">이 브라우저에만 저장 — 다른 사람에게 보이지 않음</span>
+      <div class="pl-side-h"><div><span class="pl-step pl-c-mine">${MINE}</span> <span class="qs-muted">${e.aios ? 'AIOS.html 에서 읽은 일정 — 고치면 내 일정으로 따로 저장' : '이 브라우저에만 저장 — 다른 사람에게 보이지 않음'}</span>
         <h3 id="plSideT">${e.id ? '내 일정 수정' : '내 일정 추가'}</h3></div><button type="button" class="pl-x" data-close aria-label="닫기">✕</button></div>
       <div class="pl-side-b">
         <label>제목 <input name="title" class="qs-input" maxlength="80" required value="${esc(e.title)}" autofocus placeholder="예: 나우회계법인 심의안 초안 마감"></label>
@@ -465,6 +479,7 @@ function saveForm(f) {
   if (!title) return msg('제목을 적어 주세요.');
   if (!okDate(date)) return msg('날짜를 골라 주세요.');
   if (end && (!okDate(end) || end < date)) return msg('끝나는 날이 시작 날보다 앞입니다.');
+  if (String(v.mid || '').startsWith('a:')) { db.aiosHide.push(v.mid.slice(2)); v.mid = ''; }   // AIOS 일정을 고치면 → 내 일정으로 옮김
   const rec = { id: v.mid || `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, date, end: end && end > date ? end : '', time: v.time || '', title, memo: String(v.memo || '').trim(), done: !!v.done, at: new Date().toISOString() };
   const i = db.mine.findIndex((x) => x.id === rec.id);
   if (i >= 0) db.mine[i] = rec; else db.mine.push(rec);
@@ -578,18 +593,81 @@ function impCount() {
 }
 async function impFile(f) {
   if (f.size > 30 * 1024 * 1024) { toast('30MB 이하 파일만 읽습니다'); return; }
-  const txt = await f.text();
-  const base = $('plImpBase').value;
-  let list = [], b = '';
-  if (/\.ics$/i.test(f.name) || /BEGIN:VCALENDAR/.test(txt)) list = fromIcs(txt);
-  else if (/<html|<body|<div|<script/i.test(txt)) {
+  const { list, base } = parseAny(f.name, await f.text());
+  impShow(list, base || $('plImpBase').value, f.name);
+}
+function parseAny(name, txt) {
+  if (/\.ics$/i.test(name) || /BEGIN:VCALENDAR/.test(txt)) return { list: fromIcs(txt), base: '' };
+  if (/<html|<body|<div|<script/i.test(txt)) {
     const t = fromText(htmlText(txt), '');
-    b = t.base;
     const sc = fromScripts(txt);
-    list = [...sc, ...t.out.filter((x) => !sc.length || x.warn !== undefined)];
-    if (!list.length) list = t.out;
-  } else { const t = fromText(txt, ''); list = t.out; b = t.base; }
-  impShow(list, b || base, f.name);
+    const list = [...sc, ...t.out.filter((x) => !sc.length || x.warn !== undefined)];
+    return { list: list.length ? list : t.out, base: t.base };
+  }
+  const t = fromText(txt, '');
+  return { list: t.out, base: t.base };
+}
+
+/* ── AIOS 연결 — 한 번 고르면 브라우저가 그 파일을 기억(IndexedDB), 다음부터 탭을 열 때·돌아올 때·5분마다 저절로 다시 읽는다.
+   웹 페이지는 정해진 경로(C:\…)를 스스로 열 수 없어 처음 한 번은 사용자가 골라야 한다. 파일 이름·일정은 이 브라우저에만 */
+const idb = (mode, fn) => new Promise((res, rej) => {
+  const r = indexedDB.open('qcPlan', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('h');
+  r.onerror = () => rej(r.error);
+  r.onsuccess = () => { try { const tx = r.result.transaction('h', mode); const q = fn(tx.objectStore('h')); tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error); } catch (e) { rej(e); } };
+});
+const getH = () => idb('readonly', (o) => o.get('aios')).catch(() => null);
+let aiosState = '';   // '' 연결 안 함 · ok · ask(권한 다시) · gone(파일 없음)
+async function aiosRead(h, quiet) {
+  try {
+    const f = await h.getFile();
+    if (db.aios && db.aios.mod === f.lastModified && db.aios.name === f.name) { aiosState = 'ok'; aiosBtn(); return; }
+    const { list } = parseAny(f.name, await f.text());
+    const seen = new Set();
+    const clean = list.filter((c) => c.date && c.title).map((c) => ({ date: c.date, end: c.end && c.end > c.date ? c.end : '', time: c.time || '', title: c.title.replace(/\s+/g, ' ').trim().slice(0, 80) }))
+      .filter((c) => !HOLI.test(c.title) && HOLIDAYS[c.date] !== c.title && !seen.has(aKey(c)) && seen.add(aKey(c)));
+    if (!clean.length) { aiosState = 'ok'; aiosBtn(); if (!quiet) toast(`${f.name} 에서 일정을 찾지 못했습니다 — [가져오기]의 붙여넣기를 써 보세요`); return; }
+    db.aios = { name: f.name, mod: f.lastModified, at: new Date().toISOString(), list: clean };
+    save(); aiosState = 'ok'; renderAll();
+    if (!quiet) toast(`${f.name} 일정 ${clean.length}건을 읽었습니다(이 브라우저에만)`);
+  } catch { aiosState = 'gone'; aiosBtn(); if (!quiet) toast('AIOS 파일을 읽지 못했습니다 — 옮겼거나 지웠으면 다시 연결해 주세요'); }
+}
+async function aiosAuto() {   // 사용자 동작 없이 — 이미 허용된 때만
+  const h = await getH();
+  if (!h) { aiosState = ''; aiosBtn(); return; }
+  let p = 'prompt';
+  try { p = await h.queryPermission({ mode: 'read' }); } catch { /* 예전 브라우저 */ }
+  if (p === 'granted') await aiosRead(h, true); else { aiosState = 'ask'; aiosBtn(); }
+}
+async function aiosClick() {   // 단추 — 연결 · 권한 다시 · 새로 읽기
+  let h = await getH();
+  if (h) {
+    try { if ((await h.requestPermission({ mode: 'read' })) === 'granted') { await aiosRead(h, false); return; } } catch { /* 아래에서 새로 고름 */ }
+  }
+  if (!window.showOpenFilePicker) { $('plAiosFile').click(); return; }   // 지원 안 하는 브라우저 — 이번 한 번만 읽음
+  try {
+    [h] = await window.showOpenFilePicker({ id: 'qcPlanAios', startIn: 'documents', multiple: false,
+      types: [{ description: 'AIOS·캘린더', accept: { 'text/html': ['.html', '.htm'], 'text/calendar': ['.ics'], 'text/plain': ['.md', '.txt'] } }] });
+  } catch { return; }   // 취소
+  await idb('readwrite', (o) => o.put(h, 'aios')).catch(() => toast('이 브라우저는 파일 연결을 기억하지 못합니다 — 이번만 읽습니다'));
+  if (db.aios && db.aios.name !== h.name) { db.aiosHide = []; db.aiosDone = []; }
+  db.aios = db.aios && db.aios.name === h.name ? { ...db.aios, mod: 0 } : null;
+  await aiosRead(h, false);
+}
+async function aiosUnlink() {
+  await idb('readwrite', (o) => o.delete('aios')).catch(() => {});
+  db.aios = null; db.aiosHide = []; db.aiosDone = []; save(); aiosState = ''; renderAll(); toast('AIOS 연결을 끊고 읽은 일정을 지웠습니다');
+}
+function aiosBtn() {
+  const b = $('plAios');
+  if (!b) return;
+  const n = db.aios ? db.aios.list.length : 0, when = db.aios ? new Date(db.aios.at) : null;
+  const at = when ? `${when.getMonth() + 1}/${when.getDate()} ${pad(when.getHours())}:${pad(when.getMinutes())}` : '';
+  b.classList.toggle('is-ask', aiosState === 'ask' || aiosState === 'gone');
+  b.textContent = aiosState === 'ok' ? `AIOS ✓ ${n}건` : aiosState === 'ask' ? 'AIOS 새로 읽기' : aiosState === 'gone' ? 'AIOS 다시 연결' : db.aios ? `AIOS ${n}건` : 'AIOS 연결';
+  b.title = aiosState === '' && !db.aios ? '내 AIOS.html(Obsidian 캘린더)을 한 번 고르면 다음부터 저절로 읽어 내 일정에 보입니다 — 이 PC 브라우저에만'
+    : `${db.aios ? `${db.aios.name} · ${n}건 · ${at} 읽음` : ''}${aiosState === 'ask' ? ' — 눌러서 읽기 허용(「방문할 때마다 허용」을 고르면 다음부터 저절로)' : ' — 누르면 지금 다시 읽기'}`;
+  const u = $('plAiosOff'); if (u) u.hidden = !db.aios && aiosState === '';
 }
 function impText(txt, from) {
   const base = $('plImpBase').value;
@@ -670,6 +748,21 @@ function wire() {
   $('plNoticeBtn').addEventListener('click', openNotice);
   $('plAdd').addEventListener('click', () => openMine('', ''));
   $('plImp').addEventListener('click', openImport);
+  $('plAios').addEventListener('click', aiosClick);
+  $('plRefresh').addEventListener('click', async () => {
+    load();
+    const h = await getH();
+    if (h) {
+      let ok = false;
+      try { ok = (await h.requestPermission({ mode: 'read' })) === 'granted'; } catch { /* 예전 브라우저 */ }
+      if (ok) { if (db.aios) db.aios.mod = 0; await aiosRead(h, true); }
+    }
+    renderAll(); toast(h ? `새로 고쳤습니다${db.aios ? ` — AIOS ${db.aios.list.length}건` : ''}` : '새로 고쳤습니다');
+  });
+  $('plAiosOff').addEventListener('click', () => { pane.querySelector('.pl-more').open = false; aiosUnlink(); });
+  $('plAiosFile').addEventListener('change', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) await aiosRead({ name: f.name, getFile: async () => f }, false); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') aiosAuto(); });
+  setInterval(() => { if (document.visibilityState === 'visible' && aiosState === 'ok') aiosAuto(); }, 5 * 60 * 1000);
   $('plShade').addEventListener('click', closeSide);
   $('plReset').addEventListener('click', () => { st.q = ''; st.role = 'ALL'; $('plQ').value = ''; renderAll(); });
   $('plLink').addEventListener('click', async () => {
@@ -690,7 +783,8 @@ function wire() {
     if (e.target.id === 'plImpFile') { const f = e.target.files[0]; if (f) impFile(f); return; }
     const c = e.target.closest('[data-done]');
     if (!c) return;
-    if (c.dataset.kind === 'mine') { const m = db.mine.find((x) => x.id === c.dataset.done); if (m) { m.done = c.checked; save(); } }
+    if (c.dataset.kind === 'mine' && c.dataset.done.startsWith('a:')) { const k = c.dataset.done.slice(2); db.aiosDone = db.aiosDone.filter((x) => x !== k); if (c.checked) db.aiosDone.push(k); save(); }
+    else if (c.dataset.kind === 'mine') { const m = db.mine.find((x) => x.id === c.dataset.done); if (m) { m.done = c.checked; save(); } }
     else if (st.user) setDone(c.dataset.done, c.checked);
     else { c.checked = false; toast('담당자를 먼저 고르세요'); return; }
     renderAll();
@@ -726,7 +820,8 @@ function wire() {
     if (d.open) { e.preventDefault(); if (d.kind === 'mine') openMine(d.open); else openStep(d.open); return; }
     if (d.del) {
       if (delArm !== d.del) { delArm = d.del; t.textContent = '한 번 더 누르면 삭제'; setTimeout(() => { delArm = ''; if (t.isConnected) t.textContent = '삭제'; }, 4000); return; }
-      db.mine = db.mine.filter((x) => x.id !== d.del); save(); delArm = ''; closeSide(); renderAll(); toast('내 일정을 지웠습니다');
+      if (d.del.startsWith('a:')) db.aiosHide.push(d.del.slice(2)); else db.mine = db.mine.filter((x) => x.id !== d.del);
+      save(); delArm = ''; closeSide(); renderAll(); toast('내 일정을 지웠습니다');
     }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('plSide').hidden) closeSide(); });
@@ -744,4 +839,6 @@ if (pane) {
   if (st.user !== db.me && PEOPLE.includes(u)) { db.me = u; save(); }
   wire();
   renderAll();
+  aiosBtn();
+  aiosAuto();
 }
