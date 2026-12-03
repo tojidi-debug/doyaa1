@@ -26,7 +26,7 @@ const dday = (s) => { const n = Math.round((parse(s) - parse(today())) / 864e5);
 const okDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !Number.isNaN(parse(s).getTime());
 
 /* ── 저장(이 브라우저에만, 키 하나를 덮어씀) ── */
-let db = { v: 1, me: '', mine: [], done: {} };
+let db = { v: 1, me: '', mine: [], done: {}, over: {} };   // over = 기본 일정을 이 브라우저에서 고치거나 지운 것(단계 id → 바뀐 칸만)
 function load() {
   try {
     const o = JSON.parse(localStorage.getItem(KEY) || '{}');
@@ -34,6 +34,7 @@ function load() {
       v: 1, me: PEOPLE.includes(o.me) ? o.me : '',
       mine: Array.isArray(o.mine) ? o.mine.filter((e) => e && okDate(e.date) && e.title) : [],
       done: o.done && typeof o.done === 'object' ? o.done : {},
+      over: o.over && typeof o.over === 'object' ? o.over : {},
     };
   } catch { /* 읽지 못하면 빈 상태로 — 화면은 그대로 돈다 */ }
 }
@@ -61,10 +62,23 @@ function profile(name) {
   return p;
 }
 
+/* 기본 일정 + 이 브라우저에서 고친 것(over) — 지운 것은 hidden */
+const range = (a, b) => dayText(a) + (b && b > a ? `~${dayText(b)}` : '');
+function stepOf(id) {
+  const b = STEPS.find((x) => x.id === id);
+  if (!b) return null;
+  const o = db.over[id];
+  if (!o) return b;
+  const date = o.date || b.date, end = o.end !== undefined ? o.end : (b.end || '');
+  return { ...b, ...o, date, end, edited: true, roleInstructions: { ...b.roleInstructions, ...(o.roleInstructions || {}) },
+    displayDate: o.date !== undefined || o.end !== undefined ? range(date, end) : b.displayDate };
+}
+const allSteps = () => STEPS.map((x) => stepOf(x.id)).filter((x) => !x.hidden);
+
 /* 지금 담당자의 일정(기본 단계 + 내 일정) — 담당자를 안 골랐으면 전체 단계 */
 function items() {
   const prof = st.user ? profile(st.user) : null;
-  const steps = STEPS.map((s) => {
+  const steps = allSteps().map((s) => {
     const roles = prof ? s.applicableRoles.filter((r) => prof.roles.has(r)) : s.applicableRoles;
     return roles.length ? { ...s, kind: 'step', roles } : null;
   }).filter(Boolean);
@@ -76,7 +90,7 @@ function stepText(s, prof) {
   const ins = s.roles.flatMap((r) => s.roleInstructions[r] || []).join(' ');
   const firms = prof ? s.roles.flatMap((r) => (FIELD[r] ? prof[FIELD[r]] : []).map((a) => a.auditor)).join(' ') : '';
   const tps = prof && s.roles.includes('주제담당') ? prof.topics.map((t) => t.topic).join(' ') : '';
-  return `${s.stepLabel} ${s.displayDate} ${s.shortTitle} ${s.progressCol} ${s.roles.join(' ')} ${ins} ${firms} ${tps}`;
+  return `${s.stepLabel} ${s.displayDate} ${s.shortTitle} ${(s.docs || []).join(' ')} ${s.memo || ''} ${s.roles.join(' ')} ${ins} ${firms} ${tps}`;
 }
 function filtered() {
   const { prof, list } = items();
@@ -99,7 +113,7 @@ const chip = (r) => `<span class="pl-role pl-c-${(ROLE[r] || ROLE['공통·회�
 
 /* 캘린더 달 목록 — 기본 일정 달 + 내 일정 달 + 이번 달 */
 function months() {
-  const set = new Set([...STEPS.map((s) => s.date.slice(0, 7)), ...db.mine.map((e) => e.date.slice(0, 7))]);
+  const set = new Set([...allSteps().flatMap((s) => [s.date.slice(0, 7), (s.end || s.date).slice(0, 7)]), ...db.mine.map((e) => e.date.slice(0, 7))]);
   const all = [...set].sort();
   const out = [];
   let [y, m] = all[0].split('-').map(Number);
@@ -142,7 +156,9 @@ function skeleton() {
           <button id="plExport" type="button">내 일정 백업 파일로 저장</button>
           <label>백업 파일 불러오기<input id="plImport" type="file" accept=".json,application/json" hidden></label>
           <button id="plWipe" type="button">내 일정 모두 지우기</button>
-          <p>내 일정·완료 표시는 이 컴퓨터 브라우저에만 저장됩니다(다른 사람·서버에 보내지 않음). 다른 PC로 옮길 때만 백업 파일을 쓰세요.</p>
+          <button id="plRestore" type="button" data-srestore="hidden">지운 기본 일정 되살리기</button>
+          <button id="plRestoreAll" type="button" data-srestore="all">기본 일정 모두 원래대로</button>
+          <p>내 일정·완료 표시·기본 일정 고친 것은 이 컴퓨터 브라우저에만 저장됩니다(다른 사람·서버에 보내지 않음). 다른 PC로 옮길 때만 백업 파일을 쓰세요.</p>
         </div>
       </details>
     </div>
@@ -155,6 +171,9 @@ function skeleton() {
 
 /* ── 그리기 ── */
 function renderHead() {
+  const nHid = Object.values(db.over).filter((o) => o.hidden).length, nEd = Object.keys(db.over).length;
+  $('plRestore').hidden = !nHid; $('plRestore').textContent = `지운 기본 일정 되살리기 (${nHid})`;
+  $('plRestoreAll').hidden = !nEd; $('plRestoreAll').textContent = `기본 일정 모두 원래대로 (${nEd})`;
   $('plWho').value = st.user;
   $('plQuick').innerHTML = FEATURED.map((n) => `<button type="button" data-who="${esc(n)}" class="${n === st.user ? 'is-on' : ''}">${esc(n)}</button>`).join('')
     + (st.user ? '<button type="button" data-who="" title="담당자 없이 전체 일정">전체</button>' : '');
@@ -265,7 +284,7 @@ function renderTbl() {
   $('plView').innerHTML = `
     <div class="pl-tblhead"><b>${esc(st.user ? `${st.user} 님 할 일` : '전체 일정')}</b><span class="pl-count">${list.length}건</span></div>
     <div class="qs-table-wrap pl-tw"><table class="qs-table pl-t">
-      <thead><tr><th class="c">✓</th><th>날짜</th><th class="c">D</th><th>일정</th><th>역할</th><th class="pl-hide-s">진행열·메모</th><th></th></tr></thead>
+      <thead><tr><th class="c">✓</th><th>날짜</th><th class="c">D</th><th>일정</th><th>역할</th><th class="pl-hide-s">메모</th><th></th></tr></thead>
       <tbody>${list.length ? list.map((it) => {
         const d = it.kind === 'step' ? done.has(it.id) : it.done;
         const late = !d && (it.end || it.date) < t;
@@ -275,8 +294,8 @@ function renderTbl() {
           <td class="c pl-dcol">${d ? '' : esc(dday(it.date))}</td>
           <td class="pl-title"><a href="#" data-open="${esc(it.id)}" data-kind="${it.kind}">${esc(it.shortTitle)}</a>${it.kind === 'step' ? ` <span class="qs-muted">${esc(it.stepLabel)}</span>` : ''}</td>
           <td>${it.roles.map(chip).join(' ')}</td>
-          <td class="pl-hide-s pl-memo" title="${esc(it.kind === 'mine' ? it.memo || '' : it.progressCol)}">${esc(it.kind === 'mine' ? it.memo || '' : it.progressCol)}</td>
-          <td class="c">${it.kind === 'mine' ? `<button type="button" class="pl-mini" data-edit="${esc(it.id)}">수정</button>` : ''}</td></tr>`;
+          <td class="pl-hide-s pl-memo" title="${esc(it.memo || '')}">${esc(it.memo || '')}</td>
+          <td class="c"><button type="button" class="pl-mini" ${it.kind === 'mine' ? 'data-edit' : 'data-sedit'}="${esc(it.id)}">수정</button></td></tr>`;
       }).join('') : '<tr><td colspan="7" class="pl-empty">일정 없음</td></tr>'}</tbody>
     </table></div>`;
 }
@@ -333,7 +352,7 @@ function closeSide() {
 const banner = (b) => `<div class="pl-ban pl-ban-${b.tone}"><b>${b.title}</b>${b.lines.map((l) => `<p>• ${l}</p>`).join('')}${b.table ? `<table class="pl-ntab"><thead><tr>${b.table.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${b.table.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : ''}</div>`;
 
 function openStep(id) {
-  const base = STEPS.find((s) => s.id === id);
+  const base = stepOf(id);
   if (!base) return;
   const prof = st.user ? profile(st.user) : null;
   const mineR = new Set(prof ? base.applicableRoles.filter((r) => prof.roles.has(r)) : []);
@@ -354,9 +373,10 @@ function openStep(id) {
       <h3 id="plSideT">${esc(base.shortTitle)}</h3></div>
       <button type="button" class="pl-x" data-close aria-label="닫기">✕</button></div>
     <div class="pl-side-b">
+      ${base.edited ? '<p class="pl-edited">이 브라우저에서 고친 일정입니다 — 다른 사람 화면은 그대로</p>' : ''}
       <dl class="pl-facts">
+        ${base.memo ? `<dt>메모</dt><dd class="pl-memo2">${esc(base.memo)}</dd>` : ''}
         ${base.docs ? `<dt>작성 문서</dt><dd>${base.docs.map((d) => `<span class="pl-doc">${esc(d)}</span>`).join('')}</dd>` : ''}
-        <dt>진행현황</dt><dd>${esc(base.progressCol)}</dd>
         ${note ? `<dt>참고</dt><dd class="pl-note">${esc(note.title)}</dd>` : ''}
       </dl>
       <h4>역할별 할 일${prof ? ` <span class="qs-muted">— ${esc(st.user)}</span>` : ''}</h4>
@@ -364,7 +384,56 @@ function openStep(id) {
       ${asg ? `<h4>내 배정</h4>${asg}` : ''}
     </div>
     <div class="pl-side-f">${st.user ? `<label><input type="checkbox" data-done="${esc(id)}" data-kind="step"${done ? ' checked' : ''}> 완료 표시</label>` : '<span class="qs-muted">담당자를 고르면 내 역할·배정·완료 표시가 보입니다</span>'}
-      <span class="qs-grow"></span><button type="button" class="qs-btn pl-sm" data-add="${base.date}">이 날 내 일정 +</button><button type="button" class="qs-btn pl-sm" data-close>닫기</button></div>`);
+      <span class="qs-grow"></span><button type="button" class="qs-btn pl-sm" data-sedit="${esc(id)}">수정·삭제</button><button type="button" class="qs-btn pl-sm" data-add="${base.date}">이 날 내 일정 +</button><button type="button" class="qs-btn pl-sm" data-close>닫기</button></div>`);
+}
+
+/* 기본 일정 고치기·지우기 — 이 브라우저에만(사용자 지정 2026-12-03). 바뀐 칸만 over 에 적고, 원래대로 되돌릴 수 있다 */
+function openStepEdit(id) {
+  const b = STEPS.find((x) => x.id === id), e = stepOf(id);
+  if (!b) return;
+  openSide(`
+    <form id="plStepForm" class="pl-form" autocomplete="off" data-sid="${esc(id)}">
+      <div class="pl-side-h"><div><span class="pl-step">${esc(b.stepLabel)}</span> <span class="qs-muted">기본 일정 수정 — 이 브라우저에만 저장, 다른 사람 화면은 그대로</span>
+        <h3 id="plSideT">${esc(e.shortTitle)}</h3></div><button type="button" class="pl-x" data-close aria-label="닫기">✕</button></div>
+      <div class="pl-side-b">
+        <label>제목 <input name="shortTitle" class="qs-input" maxlength="60" required value="${esc(e.shortTitle)}" autofocus></label>
+        <div class="pl-row2"><label>날짜 <input name="date" type="date" class="qs-input" required value="${esc(e.date)}"></label>
+          <label>끝나는 날 <input name="end" type="date" class="qs-input" value="${esc(e.end || '')}"></label></div>
+        <label>작성 문서 <small>쉼표로 나눔</small><input name="docs" class="qs-input" maxlength="300" value="${esc((e.docs || []).join(', '))}"></label>
+        ${b.applicableRoles.map((r) => `<label>${chip(r)} 할 일 <small>한 줄에 하나</small><textarea name="ri:${esc(r)}" class="qs-input" rows="3" maxlength="1500">${esc((e.roleInstructions[r] || []).join('\n'))}</textarea></label>`).join('')}
+        <label>메모 <textarea name="memo" class="qs-input" rows="2" maxlength="1000">${esc(e.memo || '')}</textarea></label>
+        <p id="plFormMsg" class="pl-msg" role="alert"></p>
+      </div>
+      <div class="pl-side-f"><button type="button" class="qs-btn pl-del" data-shide="${esc(id)}" title="이 브라우저에서만 숨김 — ⋯ 메뉴에서 되살릴 수 있음">삭제</button>
+        ${e.edited ? `<button type="button" class="qs-btn" data-sreset="${esc(id)}">원래대로</button>` : ''}<span class="qs-grow"></span>
+        <button type="button" class="qs-btn" data-close>취소</button><button type="submit" class="qs-btn qs-primary">저장</button></div>
+    </form>`);
+}
+
+function saveStepForm(f) {
+  const id = f.dataset.sid, b = STEPS.find((x) => x.id === id);
+  const v = new FormData(f), g = (k) => String(v.get(k) || '').trim();
+  const msg = (t) => { $('plFormMsg').textContent = t; };
+  const date = g('date'), end = g('end');
+  if (!g('shortTitle')) return msg('제목을 적어 주세요.');
+  if (!okDate(date)) return msg('날짜를 골라 주세요.');
+  if (end && (!okDate(end) || end < date)) return msg('끝나는 날이 시작 날보다 앞입니다.');
+  const o = {};
+  const want = { shortTitle: g('shortTitle'), date, end: end > date ? end : '', memo: g('memo'),
+    docs: g('docs').split(/\s*[,，]\s*/).filter(Boolean) };
+  if (want.shortTitle !== b.shortTitle) o.shortTitle = want.shortTitle;
+  if (want.date !== b.date) o.date = want.date;
+  if (want.end !== (b.end || '')) o.end = want.end;
+  if (want.memo) o.memo = want.memo;
+  if (want.docs.join('|') !== (b.docs || []).join('|')) o.docs = want.docs;
+  b.applicableRoles.forEach((r) => {
+    const lines = String(v.get(`ri:${r}`) || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    if (lines.join('|') !== (b.roleInstructions[r] || []).join('|')) (o.roleInstructions ||= {})[r] = lines;
+  });
+  if (Object.keys(o).length) db.over[id] = o; else delete db.over[id];
+  if (!save()) return;
+  st.ym = date.slice(0, 7);
+  renderAll(); openStep(id); toast(Object.keys(o).length ? '일정을 고쳤습니다(이 브라우저에만)' : '원래 일정 그대로입니다');
 }
 
 function openMine(id, date) {
@@ -421,7 +490,7 @@ function setUser(name, quiet) {
 
 /* ── 백업(옮길 때만) ── */
 function exportMine() {
-  const blob = new Blob([JSON.stringify({ kind: 'qcPlan', v: 1, saved: new Date().toISOString(), mine: db.mine, done: db.done }, null, 1)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ kind: 'qcPlan', v: 1, saved: new Date().toISOString(), mine: db.mine, done: db.done, over: db.over }, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = `품감업무일정_내일정_${today()}.json`;
   document.body.appendChild(a); a.click(); a.remove();
@@ -434,6 +503,7 @@ async function importMine(file) {
     const have = new Set(db.mine.map((e) => e.id));
     const add = o.mine.filter((e) => e && okDate(e.date) && e.title && !have.has(e.id)).map((e) => ({ id: String(e.id || `m${Math.random().toString(36).slice(2)}`), date: e.date, end: okDate(e.end) && e.end > e.date ? e.end : '', time: /^\d{2}:\d{2}$/.test(e.time || '') ? e.time : '', title: String(e.title).slice(0, 80), memo: String(e.memo || '').slice(0, 1000), done: !!e.done, at: e.at || '' }));
     db.mine.push(...add);
+    if (o.over && typeof o.over === 'object') Object.entries(o.over).forEach(([k, x]) => { if (STEPS.some((st0) => st0.id === k) && x && typeof x === 'object') db.over[k] = x; });
     if (o.done && typeof o.done === 'object') Object.entries(o.done).forEach(([k, arr]) => { if (Array.isArray(arr)) db.done[k] = [...new Set([...(db.done[k] || []), ...arr.map(String)])]; });
     save(); renderAll(); toast(`내 일정 ${add.length}건을 불러왔습니다`);
   } catch { toast('품감업무일정 백업 파일이 아닙니다'); }
@@ -463,7 +533,7 @@ function wire() {
     if (Date.now() - wipeArm > 4000) { wipeArm = Date.now(); e.target.textContent = `한 번 더 누르면 ${db.mine.length}건 삭제`; return; }
     db.mine = []; save(); e.target.textContent = '내 일정 모두 지우기'; pane.querySelector('.pl-more').open = false; renderAll(); toast('내 일정을 모두 지웠습니다');
   });
-  pane.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.matches('#plForm')) saveForm(e.target); });   // form.id 는 name="id" 칸에 가려지므로 matches 로
+  pane.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.matches('#plForm')) saveForm(e.target); else if (e.target.matches('#plStepForm')) saveStepForm(e.target); });   // form.id 는 name="id" 칸에 가려지므로 matches 로
   pane.addEventListener('change', (e) => {
     const c = e.target.closest('[data-done]');
     if (!c) return;
@@ -485,6 +555,18 @@ function wire() {
     if (d.mv) { const ms = months(); st.ym = ms[Math.max(0, Math.min(ms.length - 1, ms.indexOf(st.ym) + Number(d.mv)))]; renderCal(); return; }
     if (d.add) { e.preventDefault(); openMine('', d.add); return; }
     if (d.edit) { openMine(d.edit); return; }
+    if (d.sedit) { openStepEdit(d.sedit); return; }
+    if (d.sreset) { delete db.over[d.sreset]; save(); renderAll(); openStep(d.sreset); toast('원래 일정으로 되돌렸습니다'); return; }
+    if (d.shide) {
+      if (delArm !== d.shide) { delArm = d.shide; t.textContent = '한 번 더 누르면 삭제'; setTimeout(() => { delArm = ''; if (t.isConnected) t.textContent = '삭제'; }, 4000); return; }
+      db.over[d.shide] = { ...(db.over[d.shide] || {}), hidden: true }; save(); delArm = ''; closeSide(); renderAll(); toast('일정을 지웠습니다 — ⋯ 메뉴에서 되살릴 수 있습니다');
+      return;
+    }
+    if (d.srestore !== undefined) {
+      Object.keys(db.over).forEach((k) => { if (d.srestore === 'all') delete db.over[k]; else if (db.over[k].hidden) { delete db.over[k].hidden; if (!Object.keys(db.over[k]).length) delete db.over[k]; } });
+      save(); pane.querySelector('.pl-more').open = false; renderAll(); toast(d.srestore === 'all' ? '기본 일정을 모두 원래대로 돌렸습니다' : '지운 기본 일정을 되살렸습니다');
+      return;
+    }
     if (d.open) { e.preventDefault(); if (d.kind === 'mine') openMine(d.open); else openStep(d.open); return; }
     if (d.del) {
       if (delArm !== d.del) { delArm = d.del; t.textContent = '한 번 더 누르면 삭제'; setTimeout(() => { delArm = ''; if (t.isConnected) t.textContent = '삭제'; }, 4000); return; }

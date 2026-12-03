@@ -110,7 +110,7 @@ export const STEPS = [
     stepLabel: "STEP 1",
     date: "2026-12-22",
     displayDate: "12.22(화)",
-    shortTitle: "개별작업 팀장전달",
+    shortTitle: "개별 부문(조서)=>팀장 전달",
     applicableRoles: ["팀원(개별)", "팀장(조직)"],
     progressCol: "메일전달",
     roleInstructions: {

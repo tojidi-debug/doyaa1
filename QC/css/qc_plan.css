@@ -203,3 +203,9 @@
 .pl-ntab th, .pl-ntab td { padding: 5px 6px; border: 1px solid var(--warn-border); vertical-align: top; text-align: left; line-height: 1.5; }
 .pl-ntab th { background: #fbe9d3; white-space: nowrap; }
 .pl-ban-info { background: var(--primary-soft); border-color: var(--primary-border); color: var(--text); }
+
+/* 기본 일정 고치기 */
+.pl-edited { margin: 0; padding: 5px 10px; border-radius: 8px; background: var(--pl-mine-s); color: var(--pl-mine); font-size: 12px; font-weight: 600; }
+.pl-memo2 { white-space: pre-wrap; }
+.pl-form label small { font-weight: 400; color: var(--qs-soft); margin-left: 4px; }
+.pl-form label .pl-role { align-self: flex-start; }
