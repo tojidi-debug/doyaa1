@@ -164,10 +164,10 @@ function skeleton() {
       <input id="plQ" class="qs-input pl-q" type="search" maxlength="40" placeholder="일정 · 감사인 · 주제 · 내 일정 찾기" aria-label="일정 찾기">
       <button id="plReset" class="qs-btn" type="button">초기화</button>
       <span class="qs-grow"></span>
-      <button id="plRefresh" class="qs-btn pl-refresh" type="button" title="새로고침 — AIOS.html 다시 읽고 화면 새로 그리기">⟳ 새로고침</button>
-      <button id="plAios" class="qs-btn pl-aios" type="button">AIOS 연결</button><input id="plAiosFile" type="file" accept=".html,.htm,.ics,.md,.txt" hidden>
-      <button id="plImp" class="qs-btn" type="button" title="AIOS.html 같은 내 캘린더 파일에서 내 일정 가져오기 — 이 PC 브라우저 안에서만 읽음">가져오기</button>
-      <button id="plAdd" class="qs-btn qs-primary" type="button" title="이 브라우저에만 저장 — 다른 사람에게 보이지 않습니다">+ 내 일정</button>
+      <button id="plRefresh" class="qs-btn pl-tool" type="button" title="새로고침 — AIOS.html 다시 읽고 화면 새로 그리기">⟳ 새로고침</button>
+      <button id="plAios" class="qs-btn pl-tool pl-aios" type="button">AIOS 연결</button><input id="plAiosFile" type="file" accept=".html,.htm,.ics,.md,.txt" hidden>
+      <button id="plImp" class="qs-btn pl-tool" type="button" title="AIOS.html 같은 내 캘린더 파일에서 내 일정 가져오기 — 이 PC 브라우저 안에서만 읽음">가져오기</button>
+      <button id="plAdd" class="qs-btn qs-primary pl-tool" type="button" title="이 브라우저에만 저장 — 다른 사람에게 보이지 않습니다">+ 내 일정</button>
       <details class="pl-more"><summary class="qs-btn" title="내 일정 백업·옮기기">⋯</summary>
         <div class="pl-menu">
           <button id="plExport" type="button">내 일정 백업 파일로 저장</button>
