@@ -36,6 +36,7 @@ function load() {
       done: o.done && typeof o.done === 'object' ? o.done : {},
       over: o.over && typeof o.over === 'object' ? o.over : {},
       aios: o.aios && Array.isArray(o.aios.list) ? o.aios : null,           // AIOS.html 에서 마지막으로 읽은 일정(읽을 때마다 통째로 바꿈)
+      hol: o.hol && typeof o.hol === 'object' ? o.hol : {},                 // AIOS 등에서 읽은 공휴일(캘린더 휴일 바탕에만)
       aiosHide: Array.isArray(o.aiosHide) ? o.aiosHide : [], aiosDone: Array.isArray(o.aiosDone) ? o.aiosDone : [],
     };
   } catch { /* 읽지 못하면 빈 상태로 — 화면은 그대로 돈다 */ }
@@ -122,8 +123,11 @@ const roleShort = (roles) => roles.filter((r) => r !== '공통·회의').map((r)
 const chip = (r) => `<span class="pl-role pl-c-${(ROLE[r] || ROLE['공통·회의'])[1]}">${esc(r)}</span>`;
 
 /* 캘린더 달 목록 — 기본 일정 달 + 내 일정 달 + 이번 달 */
-function months() {
-  const set = new Set([...allSteps().flatMap((s) => [s.date.slice(0, 7), (s.end || s.date).slice(0, 7)]), ...db.mine.map((e) => e.date.slice(0, 7))]);
+function pillMonths() {   // 달 단추 — 기본 일정 달 + 이번 달(내 일정이 여러 해에 걸쳐도 단추는 짧게)
+  return [...new Set([...allSteps().flatMap((s) => [s.date.slice(0, 7), (s.end || s.date).slice(0, 7)]), today().slice(0, 7)])].sort();
+}
+function months() {   // ‹ › 로 갈 수 있는 달 — 일정이 있는 처음~끝
+  const set = new Set([...pillMonths(), ...db.mine.map((e) => e.date.slice(0, 7)), ...aiosList().map((e) => e.date.slice(0, 7))]);
   const all = [...set].sort();
   const out = [];
   let [y, m] = all[0].split('-').map(Number);
@@ -255,7 +259,7 @@ function renderCal() {
     const lanes = [];
     evs.forEach((e) => { let l = lanes.findIndex((end) => end < e.s0); if (l < 0) { l = lanes.length; lanes.push(-1); } lanes[l] = e.e0; e.lane = l; });
     const cells = ds.map((k, i) => {
-      const d = Number(k.slice(8)), hol = HOLIDAYS[k];
+      const d = Number(k.slice(8)), hol = HOLIDAYS[k] || db.hol[k];
       if (k.slice(0, 7) !== st.ym) return `<div class="pl-day is-out" style="grid-column:${i + 1}"></div>`;
       const wk = i === 0 || i === 6;   // 토·일은 연한 회색 바탕, 평일 휴일(대체공휴일 포함)은 진한 핑크 바탕(2026-12-03 사용자 지정)
       const cls = ['pl-day', hol || i === 0 ? 'is-sun' : i === 6 ? 'is-sat' : '', wk ? 'is-wkend' : '', hol && !wk ? 'is-hol' : '', k === t ? 'is-today' : ''].filter(Boolean).join(' ');
@@ -270,7 +274,7 @@ function renderCal() {
       <button type="button" class="qs-btn pl-nav" data-mv="-1" aria-label="이전 달"${ms.indexOf(st.ym) <= 0 ? ' disabled' : ''}>‹</button>
       <b class="pl-month">${y}년 ${m}월</b>
       <button type="button" class="qs-btn pl-nav" data-mv="1" aria-label="다음 달"${ms.indexOf(st.ym) >= ms.length - 1 ? ' disabled' : ''}>›</button>
-      <span class="pl-pills">${ms.map((x) => `<button type="button" data-ym="${x}" class="${x === st.ym ? 'is-on' : ''}">${Number(x.slice(5))}월</button>`).join('')}</span>
+      <span class="pl-pills">${[...new Set([...pillMonths(), st.ym])].sort().map((x) => `<button type="button" data-ym="${x}" class="${x === st.ym ? 'is-on' : ''}">${Number(x.slice(5))}월</button>`).join('')}</span>
       <span class="qs-grow"></span>
       <span class="pl-legend">${['lead', 'mem', 'r1', 'com', 'mine'].map((c) => `<i class="pl-c-${c}"></i>${{ lead: '팀장(조직)', mem: '팀원(개별)', r1: '리뷰', com: '그 외', mine: MINE }[c]}`).join(' ')}</span>
     </div>
@@ -491,7 +495,8 @@ function saveForm(f) {
 /* ── 내 일정 가져오기(AIOS.html 등) — 파일은 이 브라우저 안에서만 읽고 어디에도 보내지 않는다(2026-12-03 사용자 지정) ──
    읽는 모양: ① 「4일(금) 제목」 목록(+ 「26년 12월」 머리) ② 스크립트 속 {date:'2026-12-04', title:'…'} · {'2026-12-04': '…'} ③ 2026-12-04 / 2026.12.4 가 든 줄 ④ .ics */
 let impCands = [];
-const HOLI = /^(성탄절|신정|설날|설연휴|설 연휴|대체공휴일|추석|추석연휴|삼일절|3·1절|어린이날|현충일|광복절|개천절|한글날|부처님\s*오신\s*날|석가탄신일|근로자의\s*날|선거일)$/;
+const HOLI_RE = /^(신정|설|설날|설연휴|구정|추석|추석연휴|한가위|삼일절|3[·.]?1절|어린이날|현충일|광복절|개천절|한글날|성탄절|크리스마스|기독탄신일|부처님오신날|석가탄신일|근로자의날|노동절|제헌절|국군의날|(대통령|국회의원|전국동시지방|지방)선거(일)?|선거일|임시공휴일|대체공휴일|대체휴일|대체휴무)(\(.*\))?$/;
+const HOLI = { test: (t) => HOLI_RE.test(String(t || '').replace(/\s+/g, '')) };   // 공휴일(띄어쓰기 무시) — 일정으로 안 가져오고 휴일 표시에만
 const WDS = '일월화수목금토';
 const unq = (x) => x.replace(/^["'`]|["'`]$/g, '').replace(/\\u([0-9a-fA-F]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/\\n/g, ' ').replace(/\\(.)/g, '$1');
 const iso = (y, m, d) => { const t = new Date(y, m - 1, d); return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d ? ymd(t) : ''; };
@@ -572,19 +577,26 @@ function htmlText(html) {
 
 function impShow(list, base, from) {
   const seen = new Set(), have = new Set(db.mine.map((e) => `${e.date}|${e.title}`));
-  impCands = list.filter((c) => c.date && c.title).map((c) => ({ ...c, title: c.title.replace(/\s+/g, ' ').trim().slice(0, 80) }))
+  const nHol = keepHol(list);
+  impCands = list.filter((c) => c.date && c.title && !HOLI.test(c.title)).map((c) => ({ ...c, title: c.title.replace(/\s+/g, ' ').trim().slice(0, 80) }))
     .filter((c) => { const k = `${c.date}|${c.title}`; if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((c) => ({ ...c, state: have.has(`${c.date}|${c.title}`) ? '이미 있음' : HOLI.test(c.title) || HOLIDAYS[c.date] === c.title ? '휴일' : c.warn || '' }));
   if (base) $('plImpBase').value = base;
   $('plImpOut').innerHTML = impCands.length ? `
-    <div class="pl-imp-h"><b>${impCands.length}건</b> 찾음 <span class="qs-muted">(${esc(from)})</span><span class="qs-grow"></span>
+    <div class="pl-imp-h"><b>${impCands.length}건</b> 찾음 <span class="qs-muted">(${esc(from)}${nHol ? ` · 공휴일 ${nHol}건은 빼고 캘린더 휴일 표시에만` : ''})</span><span class="qs-grow"></span>
       <button type="button" class="pl-mini" data-impall="1">모두</button><button type="button" class="pl-mini" data-impall="0">없음</button></div>
     <div class="pl-imp-w"><table class="qs-table pl-imp-t"><tbody>${impCands.map((c, i) => `<tr class="${c.state ? 'is-dim' : ''}">
       <td class="c"><input type="checkbox" data-ci="${i}"${c.state === '' || c.state === '요일 안 맞음' ? ' checked' : ''} aria-label="가져오기"></td>
       <td>${esc(range(c.date, c.end))}</td><td class="pl-firm" title="${esc(c.title)}">${esc(c.time && !c.title.includes(c.time) ? `${c.time} ` : '')}${esc(c.title)}</td><td class="qs-muted">${esc(c.state)}</td></tr>`).join('')}</tbody></table></div>`
     : '<p class="pl-msg">일정을 찾지 못했습니다. AIOS 화면 아래 일정 목록(예: 「4일(금) 건강검진」)을 복사해 아래 칸에 붙여넣고 [읽기]를 눌러 보세요.</p>';
   impCount();
+}
+function keepHol(list) {   // 공휴일 → db.hol(같은 날은 덮어씀), 건수
+  let n = 0;
+  list.forEach((c) => { if (c.date && HOLI.test(c.title)) { db.hol[c.date] = c.title.replace(/\s+/g, ' ').trim(); n += 1; } });
+  if (n) save();
+  return n;
 }
 function impCount() {
   const n = pane.querySelectorAll('.pl-imp-t input[data-ci]:checked').length;
@@ -626,6 +638,7 @@ async function aiosRead(h, quiet) {
     const seen = new Set();
     const clean = list.filter((c) => c.date && c.title).map((c) => ({ date: c.date, end: c.end && c.end > c.date ? c.end : '', time: c.time || '', title: c.title.replace(/\s+/g, ' ').trim().slice(0, 80) }))
       .filter((c) => !HOLI.test(c.title) && HOLIDAYS[c.date] !== c.title && !seen.has(aKey(c)) && seen.add(aKey(c)));
+    keepHol(list);
     if (!clean.length) { aiosState = 'ok'; aiosBtn(); if (!quiet) toast(`${f.name} 에서 일정을 찾지 못했습니다 — [가져오기]의 붙여넣기를 써 보세요`); return; }
     db.aios = { name: f.name, mod: f.lastModified, at: new Date().toISOString(), list: clean };
     save(); aiosState = 'ok'; renderAll();
@@ -646,7 +659,7 @@ async function aiosClick() {   // 단추 — 연결 · 권한 다시 · 새로 �
   }
   if (!window.showOpenFilePicker) { $('plAiosFile').click(); return; }   // 지원 안 하는 브라우저 — 이번 한 번만 읽음
   try {
-    [h] = await window.showOpenFilePicker({ id: 'qcPlanAios', startIn: 'documents', multiple: false,
+    [h] = await window.showOpenFilePicker({ id: 'qcPlanAios', startIn: h || 'downloads', multiple: false,   // 연결했던 파일 폴더(예: ObsidianVault), 처음이면 다운로드 폴더
       types: [{ description: 'AIOS·캘린더', accept: { 'text/html': ['.html', '.htm'], 'text/calendar': ['.ics'], 'text/plain': ['.md', '.txt'] } }] });
   } catch { return; }   // 취소
   await idb('readwrite', (o) => o.put(h, 'aios')).catch(() => toast('이 브라우저는 파일 연결을 기억하지 못합니다 — 이번만 읽습니다'));

@@ -31,7 +31,7 @@
         </div>
       </div>
       <nav class="qs-tabs" role="tablist">
-        <button class="qs-tab" role="tab" data-tab="sched" aria-selected="false" title="열람 암호가 있어야 보입니다 — 탭을 연 뒤 [일정 불러오기]">품감 일정</button>
+        <button class="qs-tab" role="tab" data-tab="sched" aria-selected="false" title="열람 암호가 있어야 보입니다 — 탭을 연 뒤 [일정 불러오기]">출장 일정</button>
         <button class="qs-tab" role="tab" data-tab="plan" aria-selected="false" title="FY2026 감사인 감리 업무 일정·역할별 배정 — 내 일정은 이 브라우저에만 저장">품감업무일정</button>
         <button class="qs-tab" role="tab" data-tab="firm" aria-selected="false">회계법인 조회</button>
         <button class="qs-tab" role="tab" data-tab="pick" aria-selected="false">개별선정</button>
@@ -115,10 +115,10 @@
     <section class="qs-card rv-in">
       <div class="qs-card-head">
         <h2>제출자료 대사 <span class="qs-new">New</span></h2>
-        <span class="qs-muted">(회계법인 제출자료 · 감사보고서 · 심사조서 · 조치안 등 한 번에 — 금액 단위 백만원)</span>
+        <span class="qs-muted">(회사 기본 — 감사보고서 · 제출자료 · 심사조서 · 조치안 등 한 번에, 회계법인은 이름으로 찾을 때만 사업보고서 · 금액 단위 백만원)</span>
       </div>
       <div class="rv-bar">
-        <input id="allQ" class="qs-input all-q" maxlength="60" placeholder="회계법인 · 회사 찾기 — 법인명 · 회사명 · 사업자번호 · 고유번호 · 종목코드" aria-label="회계법인·회사 찾기">
+        <input id="allQ" class="qs-input all-q" maxlength="60" placeholder="회사 찾기 — 회사명 · 사업자번호 · 종목코드 (회계법인명이면 사업보고서)" aria-label="회사 찾기(회계법인명이면 사업보고서)">
         <button id="allFind" class="qs-btn" type="button">찾기</button>
         <input id="firmQ" type="hidden"><button id="firmFind" type="button" hidden></button>
         <select id="firmSel" class="qs-select" hidden></select>

@@ -119,7 +119,7 @@ function showTab(name) {
   if (name === 'recon' && $('reconList')) {
     renderReconList();
     $('firmCheck').hidden = !(state.data || state.recon.last);
-    if (!$('firmQ').value) $('firmQ').value = guessFirm();
+    if (!$('firmQ').value && !window.QC_NEW) $('firmQ').value = guessFirm();   // 통합 화면은 회사가 기본 — 회계법인은 찾을 때만(2026-12-03 사용자 지정)
   }
   if (name === 'recon' && $('revRun')) reviewShown();
   document.dispatchEvent(new CustomEvent('qc:tab', { detail: name }));
@@ -1872,14 +1872,14 @@ async function revReset() {
 async function reviewShown() {
   await Project.load();
   const p = Project.get();
-  if (p && p.firm && p.firm.corp_code && !$('firmSel').value) {
+  if (!window.QC_NEW && p && p.firm && p.firm.corp_code && !$('firmSel').value) {   // 통합 화면(QC_NEW)은 지난 프로젝트의 회계법인을 미리 채우지 않는다 — 회사가 기본
     $('firmQ').value = String(p.name || p.firm.corp_name || '').replace(/회계\s*법인|\s/g, '');
     $('firmSel').innerHTML = `<option value="${esc(p.firm.corp_code)}">${esc(p.firm.corp_name || p.name)}</option>`;
     $('firmSel').hidden = false;
     const reps = p.reports || [];
     $('firmRep').innerHTML = reps.map((it) => `<option value="${esc(it.rcept_no)}"${p.report && p.report.rcept_no === it.rcept_no ? ' selected' : ''}>${esc(it.report_nm)} · ${esc(it.rcept_dt)}</option>`).join('');
     $('firmRep').hidden = !reps.length;
-  } else if (!$('firmQ').value) $('firmQ').value = guessFirmFrom((state.rev.check[0] || state.file || {}).name || '');
+  } else if (!window.QC_NEW && !$('firmQ').value) $('firmQ').value = guessFirmFrom((state.rev.check[0] || state.file || {}).name || '');
   if (state.file && !state.rev.autoAdded) { state.rev.autoAdded = true; revAdd('check', [state.file]); }
   revLists();
   if (!state.rev.last && !state.rev.cleared && p && p.review && p.review.out !== undefined) {
