@@ -1,0 +1,466 @@
+/* [품감] 품감업무일정 탭(GitHub 사이트 전용) — FY2026 감사인 감리 일정·배정(구글 사이트 대시보드를 QC 화면 모양으로 옮김, 2026-12-03)
+   · 기본 일정·배정은 js/qc_plan_data.js(공개 — 사용자 지정)
+   · 개인 일정(추가·수정·삭제)·완료 표시·고른 담당자는 이 브라우저 localStorage 키 하나(qcPlan:v1)에만 덮어써 저장 — 서버·다른 사람에게 가지 않는다
+   · 화면: 담당자 고르기 · 다음 할 일 · 역할 칩(누르면 거르기) · 캘린더 / 할 일 표 / 역할별 배정 · 찾기 · 상세 창 · 공지 요약 */
+import { PEOPLE, AUDITORS, TOPICS, HOLIDAYS, STEPS, FEATURED, NOTICE, BANNERS } from './qc_plan_data.js';
+
+const pane = document.getElementById('tab-plan');
+const KEY = 'qcPlan:v1';
+const MINE = '내 일정';
+const REVIEW = ['1차검토', '2차검토', '팀장검토'];
+const ROLE = {          // 역할 → 칩 이름 · 색 줄임(css .pl-c-*)
+  '팀장(조직)': ['팀장', 'lead'], '팀원(개별)': ['팀원', 'mem'], '1차검토': ['1차', 'r1'], '2차검토': ['2차', 'r2'],
+  '팀장검토': ['팀장검토', 'rl'], '주제담당': ['주제', 'tp'], '공통·회의': ['회의·공지', 'com'], [MINE]: [MINE, 'mine'],
+};
+const FIELD = { '팀장(조직)': 'lead', '팀원(개별)': 'member', '1차검토': 'r1', '2차검토': 'r2', '팀장검토': 'r_lead' };
+const WD = ['일', '월', '화', '수', '목', '금', '토'];
+
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const pad = (n) => String(n).padStart(2, '0');
+const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const parse = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const today = () => ymd(new Date());
+const dayText = (s) => { const d = parse(s); return `${d.getMonth() + 1}.${d.getDate()}(${WD[d.getDay()]})`; };
+const dday = (s) => { const n = Math.round((parse(s) - parse(today())) / 864e5); return n === 0 ? 'D-day' : n > 0 ? `D-${n}` : `D+${-n}`; };
+const okDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !Number.isNaN(parse(s).getTime());
+
+/* ── 저장(이 브라우저에만, 키 하나를 덮어씀) ── */
+let db = { v: 1, me: '', mine: [], done: {} };
+function load() {
+  try {
+    const o = JSON.parse(localStorage.getItem(KEY) || '{}');
+    db = {
+      v: 1, me: PEOPLE.includes(o.me) ? o.me : '',
+      mine: Array.isArray(o.mine) ? o.mine.filter((e) => e && okDate(e.date) && e.title) : [],
+      done: o.done && typeof o.done === 'object' ? o.done : {},
+    };
+  } catch { /* 읽지 못하면 빈 상태로 — 화면은 그대로 돈다 */ }
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(db)); return true; } catch { toast('이 브라우저에 저장하지 못했습니다(사생활 보호 창·저장 막힘)'); return false; }
+}
+const doneSet = () => new Set(db.done[st.user || '*'] || []);
+function setDone(id, on) {
+  const k = st.user || '*', s = doneSet();
+  on ? s.add(id) : s.delete(id);
+  db.done[k] = [...s];
+  save();
+}
+
+/* ── 상태 ── */
+const st = { user: '', view: 'cal', ym: '', role: 'ALL', q: '' };
+
+function profile(name) {
+  const p = { lead: [], member: [], r1: [], r2: [], r_lead: [], topics: TOPICS.filter((t) => t.person === name) };
+  AUDITORS.forEach((a) => Object.values(FIELD).forEach((f) => { if (a[f].includes(name)) p[f].push(a); }));
+  p.roles = new Set(['공통·회의']);
+  Object.entries(FIELD).forEach(([r, f]) => { if (p[f].length) p.roles.add(r); });
+  if (p.topics.length) p.roles.add('주제담당');
+  p.firms = new Set(Object.values(FIELD).flatMap((f) => p[f].map((a) => a.auditor))).size;
+  return p;
+}
+
+/* 지금 담당자의 일정(기본 단계 + 내 일정) — 담당자를 안 골랐으면 전체 단계 */
+function items() {
+  const prof = st.user ? profile(st.user) : null;
+  const steps = STEPS.map((s) => {
+    const roles = prof ? s.applicableRoles.filter((r) => prof.roles.has(r)) : s.applicableRoles;
+    return roles.length ? { ...s, kind: 'step', roles } : null;
+  }).filter(Boolean);
+  const mine = db.mine.map((e) => ({ ...e, kind: 'mine', roles: [MINE], shortTitle: e.title, displayDate: dayText(e.date) + (e.end && e.end > e.date ? `~${dayText(e.end)}` : '') }));
+  return { prof, list: [...steps, ...mine].sort((a, b) => a.date.localeCompare(b.date) || (a.kind === 'mine') - (b.kind === 'mine') || (a.time || '').localeCompare(b.time || '')) };
+}
+
+function stepText(s, prof) {
+  const ins = s.roles.flatMap((r) => s.roleInstructions[r] || []).join(' ');
+  const firms = prof ? s.roles.flatMap((r) => (FIELD[r] ? prof[FIELD[r]] : []).map((a) => a.auditor)).join(' ') : '';
+  const tps = prof && s.roles.includes('주제담당') ? prof.topics.map((t) => t.topic).join(' ') : '';
+  return `${s.stepLabel} ${s.displayDate} ${s.shortTitle} ${s.progressCol} ${s.roles.join(' ')} ${ins} ${firms} ${tps}`;
+}
+function filtered() {
+  const { prof, list } = items();
+  const q = st.q.trim().toLowerCase();
+  return {
+    prof,
+    list: list.filter((it) => {
+      if (st.role === 'REV' && !it.roles.some((r) => REVIEW.includes(r))) return false;
+      if (st.role !== 'ALL' && st.role !== 'REV' && !it.roles.includes(st.role)) return false;
+      if (!q) return true;
+      const t = it.kind === 'mine' ? `${it.title} ${it.memo || ''} ${it.time || ''} ${it.displayDate} ${MINE}` : stepText(it, prof);
+      return t.toLowerCase().includes(q);
+    }),
+  };
+}
+const spans = (it) => { const out = [it.date]; if (it.end && it.end > it.date) { const d = parse(it.date); while (ymd(d) < it.end) { d.setDate(d.getDate() + 1); out.push(ymd(d)); } } return out; };
+const tone = (it) => (it.kind === 'mine' ? 'mine' : (ROLE[it.roles.find((r) => r !== '공통·회의') || '공통·회의'] || ROLE['공통·회의'])[1]);
+const roleShort = (roles) => roles.filter((r) => r !== '공통·회의').map((r) => ROLE[r]?.[0] || r).join('·') || '회의·공지';
+const chip = (r) => `<span class="pl-role pl-c-${(ROLE[r] || ROLE['공통·회의'])[1]}">${esc(r)}</span>`;
+
+/* 캘린더 달 목록 — 기본 일정 달 + 내 일정 달 + 이번 달 */
+function months() {
+  const set = new Set([...STEPS.map((s) => s.date.slice(0, 7)), ...db.mine.map((e) => e.date.slice(0, 7))]);
+  const all = [...set].sort();
+  const out = [];
+  let [y, m] = all[0].split('-').map(Number);
+  const last = all[all.length - 1];
+  while (`${y}-${pad(m)}` <= last) { out.push(`${y}-${pad(m)}`); m += 1; if (m > 12) { m = 1; y += 1; } }
+  return out;
+}
+
+/* ── 뼈대 ── */
+function skeleton() {
+  pane.innerHTML = `
+  <section class="qs-card pl-head">
+    <div class="pl-top">
+      <span class="pl-fy">FY26</span>
+      <h2>품감업무일정 <small>감사인 감리 · 2026.12 ~ 2027.2</small></h2>
+      <span class="qs-grow"></span>
+      <label class="pl-who">담당자
+        <input id="plWho" class="qs-input" list="plPeople" maxlength="10" placeholder="이름 (상근 ${PEOPLE.length}명)" autocomplete="off">
+        <datalist id="plPeople">${PEOPLE.map((p) => `<option value="${esc(p)}">`).join('')}</datalist>
+      </label>
+      <span id="plQuick" class="pl-quick"></span>
+      <span class="pl-prog" title="고른 담당자 기본 일정 중 완료 표시한 수"><i><b id="plBar"></b></i><em id="plProg">0/0</em></span>
+      <button id="plNoticeBtn" class="qs-btn" type="button">공지 요약</button>
+      <button id="plLink" class="qs-btn" type="button" title="이 담당자 화면으로 바로 여는 주소 복사">링크 복사</button>
+    </div>
+    <div id="plNext" class="pl-next"></div>
+    <div id="plKpi" class="pl-kpis" role="group" aria-label="역할로 거르기"></div>
+  </section>
+  <section class="qs-card pl-body">
+    <div class="pl-bar">
+      <div class="pl-seg" role="tablist">
+        <button type="button" data-v="cal" aria-pressed="true">캘린더</button><button type="button" data-v="tbl" aria-pressed="false">할 일 표</button><button type="button" data-v="asg" aria-pressed="false">역할별 배정</button>
+      </div>
+      <input id="plQ" class="qs-input pl-q" type="search" maxlength="40" placeholder="일정 · 감사인 · 주제 · 내 일정 찾기" aria-label="일정 찾기">
+      <button id="plReset" class="qs-btn" type="button">초기화</button>
+      <span class="qs-grow"></span>
+      <button id="plAdd" class="qs-btn qs-primary" type="button" title="이 브라우저에만 저장 — 다른 사람에게 보이지 않습니다">+ 내 일정</button>
+      <details class="pl-more"><summary class="qs-btn" title="내 일정 백업·옮기기">⋯</summary>
+        <div class="pl-menu">
+          <button id="plExport" type="button">내 일정 백업 파일로 저장</button>
+          <label>백업 파일 불러오기<input id="plImport" type="file" accept=".json,application/json" hidden></label>
+          <button id="plWipe" type="button">내 일정 모두 지우기</button>
+          <p>내 일정·완료 표시는 이 컴퓨터 브라우저에만 저장됩니다(다른 사람·서버에 보내지 않음). 다른 PC로 옮길 때만 백업 파일을 쓰세요.</p>
+        </div>
+      </details>
+    </div>
+    <div id="plView"></div>
+  </section>
+  <div id="plShade" class="pl-shade" hidden></div>
+  <aside id="plSide" class="pl-side" hidden aria-labelledby="plSideT"></aside>
+  <div id="plToast" class="pl-toast" hidden></div>`;
+}
+
+/* ── 그리기 ── */
+function renderHead() {
+  $('plWho').value = st.user;
+  $('plQuick').innerHTML = FEATURED.map((n) => `<button type="button" data-who="${esc(n)}" class="${n === st.user ? 'is-on' : ''}">${esc(n)}</button>`).join('')
+    + (st.user ? '<button type="button" data-who="" title="담당자 없이 전체 일정">전체</button>' : '');
+  const { prof, list } = items();
+  const steps = list.filter((i) => i.kind === 'step');
+  const done = doneSet();
+  const n = steps.filter((s) => done.has(s.id)).length;
+  $('plBar').style.width = steps.length ? `${Math.round((n / steps.length) * 100)}%` : '0';
+  $('plProg').textContent = `${n}/${steps.length}`;
+  // 다음 할 일(오늘 이후 첫 미완료)
+  const t = today();
+  const nx = list.find((i) => (i.end || i.date) >= t && !(i.kind === 'step' ? done.has(i.id) : i.done));
+  $('plNext').innerHTML = nx
+    ? `<span class="pl-dd">${dday(nx.date)}</span> 다음 할 일 <a href="#" data-open="${esc(nx.id)}" data-kind="${nx.kind}">${esc(nx.displayDate)} · ${esc(nx.shortTitle)}</a> <span class="qs-muted">${esc(roleShort(nx.roles))}</span>`
+    : '<span class="qs-muted">남은 일정이 없습니다.</span>';
+  // 역할 칩(숫자 = 맡은 감사인 수 · 일정 수)
+  const cnt = (r) => list.filter((i) => i.roles.includes(r)).length;
+  const defs = [['ALL', st.user ? `전체 <b>${prof.firms}개사</b>` : `전체 일정 <b>${list.length}</b>`]];
+  if (st.user) {
+    Object.entries(FIELD).forEach(([r, f]) => { if (prof[f].length) defs.push([r, `${ROLE[r][0]} <b>${prof[f].length}</b>`]); });
+    if (prof.r1.length + prof.r2.length + prof.r_lead.length > 1) defs.push(['REV', `리뷰어 <b>${prof.r1.length + prof.r2.length + prof.r_lead.length}</b>`]);
+    if (prof.topics.length) defs.push(['주제담당', `주제 <b>${prof.topics.length}</b>`]);
+  } else {
+    Object.keys(FIELD).concat('주제담당').forEach((r) => defs.push([r, `${ROLE[r][0]} <b>${cnt(r)}</b>`]));
+  }
+  defs.push(['공통·회의', `회의·공지 <b>${cnt('공통·회의')}</b>`]);
+  defs.push([MINE, `${MINE} <b>${db.mine.length}</b>`]);
+  $('plKpi').innerHTML = defs.map(([k, label]) => {
+    const c = k === 'ALL' ? 'all' : k === 'REV' ? 'r2' : (ROLE[k] || ROLE['공통·회의'])[1];
+    return `<button type="button" data-role="${esc(k)}" class="pl-k pl-c-${c}${st.role === k ? ' is-on' : ''}" aria-pressed="${st.role === k}">${label}</button>`;
+  }).join('');
+}
+
+function renderView() {
+  pane.querySelectorAll('.pl-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === st.view)));
+  if (st.view === 'cal') renderCal(); else if (st.view === 'tbl') renderTbl(); else renderAsg();
+}
+
+function evBtn(it, done) {
+  const d = it.kind === 'step' ? done.has(it.id) : it.done;
+  const lab = `${it.time ? it.time + ' ' : ''}${it.shortTitle}`;
+  return `<button type="button" class="pl-ev pl-c-${tone(it)}${d ? ' is-done' : ''}" data-open="${esc(it.id)}" data-kind="${it.kind}" title="${esc(`${it.displayDate} ${lab} (${roleShort(it.roles)})`)}">${d ? '✓ ' : ''}${esc(lab)}</button>`;
+}
+
+function renderCal() {
+  const ms = months();
+  if (!ms.includes(st.ym)) st.ym = ms.includes(today().slice(0, 7)) ? today().slice(0, 7) : ms[0];
+  const [y, m] = st.ym.split('-').map(Number);
+  const { list } = filtered();
+  const done = doneSet();
+  const by = {};
+  list.forEach((it) => spans(it).forEach((d) => { (by[d] ||= []).push(it); }));
+  const first = new Date(y, m - 1, 1).getDay(), days = new Date(y, m, 0).getDate(), t = today();
+  const cells = [];
+  for (let i = 0; i < first; i += 1) cells.push('<div class="pl-day is-out"></div>');
+  for (let d = 1; d <= days; d += 1) {
+    const k = `${y}-${pad(m)}-${pad(d)}`, wd = (first + d - 1) % 7, hol = HOLIDAYS[k];
+    const cls = ['pl-day', hol || wd === 0 ? 'is-sun' : wd === 6 ? 'is-sat' : '', hol ? 'is-hol' : '', k === t ? 'is-today' : ''].filter(Boolean).join(' ');
+    cells.push(`<div class="${cls}"><div class="pl-dn"><b>${d}</b>${hol ? `<small>${esc(hol)}</small>` : ''}<button type="button" class="pl-plus" data-add="${k}" title="${m}.${d} 내 일정 추가" aria-label="${m}월 ${d}일 내 일정 추가">+</button></div>${(by[k] || []).map((it) => evBtn(it, done)).join('')}</div>`);
+  }
+  while (cells.length % 7) cells.push('<div class="pl-day is-out"></div>');
+  const inMonth = list.filter((it) => spans(it).some((d) => d.startsWith(st.ym)));
+  $('plView').innerHTML = `
+    <div class="pl-calbar">
+      <button type="button" class="qs-btn pl-nav" data-mv="-1" aria-label="이전 달"${ms.indexOf(st.ym) <= 0 ? ' disabled' : ''}>‹</button>
+      <b class="pl-month">${y}년 ${m}월</b>
+      <button type="button" class="qs-btn pl-nav" data-mv="1" aria-label="다음 달"${ms.indexOf(st.ym) >= ms.length - 1 ? ' disabled' : ''}>›</button>
+      <span class="pl-pills">${ms.map((x) => `<button type="button" data-ym="${x}" class="${x === st.ym ? 'is-on' : ''}">${Number(x.slice(5))}월</button>`).join('')}</span>
+      <span class="qs-grow"></span>
+      <span class="pl-legend">${['lead', 'mem', 'r1', 'r2', 'tp', 'com', 'mine'].map((c) => `<i class="pl-c-${c}"></i>${{ lead: '팀장', mem: '팀원', r1: '1차', r2: '2차·팀장검토', tp: '주제', com: '회의·공지', mine: MINE }[c]}`).join(' ')}</span>
+    </div>
+    <div class="pl-cal">${WD.map((w, i) => `<div class="pl-wd${i === 0 ? ' is-sun' : i === 6 ? ' is-sat' : ''}">${w}</div>`).join('')}${cells.join('')}</div>
+    <div class="pl-month-list">${inMonth.length ? inMonth.map((it) => evBtn({ ...it, shortTitle: `${it.displayDate} ${it.shortTitle}` }, done)).join('') : '<span class="qs-muted">이 달 일정 없음</span>'}</div>`;
+}
+
+function renderTbl() {
+  const { list } = filtered();
+  const done = doneSet(), t = today();
+  $('plView').innerHTML = `
+    <div class="pl-tblhead"><b>${esc(st.user ? `${st.user} 님 할 일` : '전체 일정')}</b><span class="pl-count">${list.length}건</span></div>
+    <div class="qs-table-wrap pl-tw"><table class="qs-table pl-t">
+      <thead><tr><th class="c">✓</th><th>날짜</th><th class="c">D</th><th>일정</th><th>역할</th><th class="pl-hide-s">진행열·메모</th><th></th></tr></thead>
+      <tbody>${list.length ? list.map((it) => {
+        const d = it.kind === 'step' ? done.has(it.id) : it.done;
+        const late = !d && (it.end || it.date) < t;
+        return `<tr class="${d ? 'is-done' : ''}${late ? ' is-late' : ''}">
+          <td class="c"><input type="checkbox" data-done="${esc(it.id)}" data-kind="${it.kind}"${d ? ' checked' : ''} aria-label="완료"></td>
+          <td>${esc(it.displayDate)}${it.time ? ` <span class="qs-muted">${esc(it.time)}</span>` : ''}</td>
+          <td class="c pl-dcol">${d ? '' : esc(dday(it.date))}</td>
+          <td class="pl-title"><a href="#" data-open="${esc(it.id)}" data-kind="${it.kind}">${esc(it.shortTitle)}</a>${it.kind === 'step' ? ` <span class="qs-muted">${esc(it.stepLabel)}</span>` : ''}</td>
+          <td>${it.roles.map(chip).join(' ')}</td>
+          <td class="pl-hide-s pl-memo" title="${esc(it.kind === 'mine' ? it.memo || '' : it.progressCol)}">${esc(it.kind === 'mine' ? it.memo || '' : it.progressCol)}</td>
+          <td class="c">${it.kind === 'mine' ? `<button type="button" class="pl-mini" data-edit="${esc(it.id)}">수정</button>` : ''}</td></tr>`;
+      }).join('') : '<tr><td colspan="7" class="pl-empty">일정 없음</td></tr>'}</tbody>
+    </table></div>`;
+}
+
+function firmRows(arr, q) {
+  return arr.filter((a) => !q || `${a.auditor} ${a.type} ${a.seq} ${[...a.lead, ...a.member, ...a.r1, ...a.r2, ...a.r_lead].join(' ')}`.toLowerCase().includes(q))
+    .map((a) => `<tr><td class="pl-firm" title="${esc(a.auditor)}">${esc(a.auditor)}</td><td class="qs-muted">${esc(a.type)} ${a.seq}</td><td>${esc(a.lead.join(','))}</td><td>${esc(a.member.join(','))}</td><td>${esc(a.r1.join(','))}</td><td>${esc(a.r2.join(','))}</td><td>${esc(a.r_lead.join(','))}</td></tr>`).join('');
+}
+const FIRM_HEAD = '<thead><tr><th>감사인</th><th>구분</th><th>팀장</th><th>팀원</th><th>1차</th><th>2차</th><th>팀장검토</th></tr></thead>';
+
+function renderAsg() {
+  const q = st.q.trim().toLowerCase();
+  if (!st.user) {   // 담당자 없이 — 전체 배정표 한 장
+    const rows = firmRows(AUDITORS, q);
+    const tps = TOPICS.filter((t) => !q || `${t.category} ${t.topic} ${t.person}`.toLowerCase().includes(q));
+    $('plView').innerHTML = `<p class="qs-muted pl-tip">담당자를 고르면 그 사람 몫만 역할별로 보입니다.</p>
+      <div class="qs-table-wrap pl-tw"><table class="qs-table pl-t">${FIRM_HEAD}<tbody>${rows || '<tr><td colspan="7" class="pl-empty">없음</td></tr>'}</tbody></table></div>
+      <h3 class="pl-h">분류 주제 담당</h3>
+      <div class="qs-table-wrap pl-tw"><table class="qs-table pl-t"><thead><tr><th>구분</th><th>주제</th><th>담당</th></tr></thead><tbody>${tps.map((t) => `<tr><td>${esc(t.category)}</td><td class="pl-firm">${esc(t.topic)}</td><td>${esc(t.person)}</td></tr>`).join('')}</tbody></table></div>`;
+    return;
+  }
+  const prof = profile(st.user);
+  const show = (r) => st.role === 'ALL' || st.role === r || (st.role === 'REV' && REVIEW.includes(r));
+  const jump = { '팀장(조직)': 'step-2', '팀원(개별)': 'step-1', '1차검토': 'step-12', '2차검토': 'step-12', '팀장검토': 'step-13' };
+  const cards = [];
+  if (prof.topics.length && show('주제담당')) {
+    const tps = prof.topics.filter((t) => !q || `${t.category} ${t.topic}`.toLowerCase().includes(q));
+    cards.push(`<div class="pl-card pl-c-tp"><div class="pl-card-h">${chip('주제담당')}<b>${tps.length}건</b><a href="#" data-open="step-3" data-kind="step">1.6 상세 →</a></div>
+      <ul class="pl-topics">${tps.map((t) => `<li><span class="qs-muted">[${esc(t.category)}]</span> ${esc(t.topic)}</li>`).join('')}</ul></div>`);
+  }
+  Object.entries(FIELD).forEach(([r, f]) => {
+    if (!prof[f].length || !show(r)) return;
+    const rows = firmRows(prof[f], q);
+    const n = rows ? rows.split('<tr>').length - 1 : 0;
+    cards.push(`<div class="pl-card"><div class="pl-card-h">${chip(r)}<b>${n}개사</b><a href="#" data-open="${jump[r]}" data-kind="step">일정 상세 →</a></div>
+      <div class="pl-tw2"><table class="qs-table pl-t pl-t-s">${FIRM_HEAD}<tbody>${rows || '<tr><td colspan="7" class="pl-empty">없음</td></tr>'}</tbody></table></div></div>`);
+  });
+  $('plView').innerHTML = `<div class="pl-cards">${cards.join('') || '<p class="qs-muted">배정 항목 없음</p>'}</div>`;
+}
+
+function renderAll() { renderHead(); renderView(); }
+
+/* ── 옆 창: 기본 일정 상세 · 내 일정 쓰기 ── */
+function openSide(html) {
+  $('plSide').innerHTML = html;
+  $('plSide').hidden = false; $('plShade').hidden = false;
+  requestAnimationFrame(() => $('plSide').classList.add('is-open'));
+  $('plSide').querySelector('[autofocus]')?.focus();
+}
+function closeSide() {
+  $('plSide').classList.remove('is-open');
+  $('plSide').hidden = true; $('plShade').hidden = true;
+}
+const banner = (b) => `<div class="pl-ban pl-ban-${b.tone}"><b>${b.title}</b>${b.lines.map((l) => `<p>• ${l}</p>`).join('')}</div>`;
+
+function openStep(id) {
+  const base = STEPS.find((s) => s.id === id);
+  if (!base) return;
+  const prof = st.user ? profile(st.user) : null;
+  const roles = prof ? base.applicableRoles.filter((r) => prof.roles.has(r)) : base.applicableRoles;
+  const use = roles.length ? roles : base.applicableRoles;
+  const done = doneSet().has(id);
+  const blocks = use.map((r) => `<div class="pl-blk">${chip(r)}<ul>${(base.roleInstructions[r] || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('');
+  const asg = prof ? use.map((r) => {
+    if (r === '주제담당' && prof.topics.length) return `<div class="pl-blk">${chip(r)}<ul>${prof.topics.map((t) => `<li>[${esc(t.category)}] ${esc(t.topic)}</li>`).join('')}</ul></div>`;
+    const arr = FIELD[r] ? prof[FIELD[r]] : [];
+    return arr.length ? `<div class="pl-blk">${chip(r)} <span class="qs-muted">${arr.length}개사</span><ul>${arr.map((a) => `<li><b>${esc(a.auditor)}</b> <span class="qs-muted">${esc(a.type)} ${a.seq}</span><br><small>팀장 ${esc(a.lead.join(','))} · 팀원 ${esc(a.member.join(','))} · 1차 ${esc(a.r1.join(','))} · 2차 ${esc(a.r2.join(','))}</small></li>`).join('')}</ul></div>` : '';
+  }).join('') : '';
+  openSide(`
+    <div class="pl-side-h"><div><span class="pl-step">${esc(base.stepLabel)}</span> <span class="qs-muted">${esc(base.displayDate)} · ${esc(base.progressCol)} · ${esc(dday(base.date))}</span>
+      <h3 id="plSideT">${esc(base.shortTitle)}</h3>${st.user ? `<span class="qs-muted">${esc(st.user)}</span>` : ''}</div>
+      <button type="button" class="pl-x" data-close aria-label="닫기">✕</button></div>
+    <div class="pl-side-b">${base.specialBanner && BANNERS[base.specialBanner] ? banner(BANNERS[base.specialBanner]) : ''}${blocks}
+      ${asg ? `<h4>배정 감사인·주제</h4>${asg}` : ''}</div>
+    <div class="pl-side-f">${st.user ? `<label><input type="checkbox" data-done="${esc(id)}" data-kind="step"${done ? ' checked' : ''}> 완료 표시</label>` : '<span class="qs-muted">담당자를 고르면 완료 표시를 할 수 있습니다</span>'}
+      <span class="qs-grow"></span><button type="button" class="qs-btn" data-add="${base.date}">이 날 내 일정 +</button><button type="button" class="qs-btn" data-close>닫기</button></div>`);
+}
+
+function openMine(id, date) {
+  const e = db.mine.find((x) => x.id === id) || { id: '', date: date || (st.ym && !today().startsWith(st.ym) ? `${st.ym}-01` : today()), end: '', time: '', title: '', memo: '', done: false };
+  openSide(`
+    <form id="plForm" class="pl-form" autocomplete="off">
+      <div class="pl-side-h"><div><span class="pl-step pl-c-mine">${MINE}</span> <span class="qs-muted">이 브라우저에만 저장 — 다른 사람에게 보이지 않음</span>
+        <h3 id="plSideT">${e.id ? '내 일정 수정' : '내 일정 추가'}</h3></div><button type="button" class="pl-x" data-close aria-label="닫기">✕</button></div>
+      <div class="pl-side-b">
+        <label>제목 <input name="title" class="qs-input" maxlength="80" required value="${esc(e.title)}" autofocus placeholder="예: 나우회계법인 심의안 초안 마감"></label>
+        <div class="pl-row2"><label>날짜 <input name="date" type="date" class="qs-input" required value="${esc(e.date)}"></label>
+          <label>끝나는 날 <input name="end" type="date" class="qs-input" value="${esc(e.end || '')}"></label></div>
+        <label>시간 <input name="time" type="time" class="qs-input" value="${esc(e.time || '')}"></label>
+        <label>메모 <textarea name="memo" class="qs-input" rows="4" maxlength="1000">${esc(e.memo || '')}</textarea></label>
+        ${e.id ? `<label class="pl-chk"><input name="done" type="checkbox"${e.done ? ' checked' : ''}> 완료</label>` : ''}
+        <p id="plFormMsg" class="pl-msg" role="alert"></p>
+      </div>
+      <div class="pl-side-f">${e.id ? `<button type="button" class="qs-btn pl-del" data-del="${esc(e.id)}">삭제</button>` : ''}<span class="qs-grow"></span>
+        <button type="button" class="qs-btn" data-close>취소</button><button type="submit" class="qs-btn qs-primary">저장</button></div>
+      <input type="hidden" name="mid" value="${esc(e.id)}">
+    </form>`);
+}
+
+function saveForm(f) {
+  const v = Object.fromEntries(new FormData(f));
+  const title = String(v.title || '').trim(), date = v.date, end = v.end || '';
+  const msg = (t) => { $('plFormMsg').textContent = t; };
+  if (!title) return msg('제목을 적어 주세요.');
+  if (!okDate(date)) return msg('날짜를 골라 주세요.');
+  if (end && (!okDate(end) || end < date)) return msg('끝나는 날이 시작 날보다 앞입니다.');
+  const rec = { id: v.mid || `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, date, end: end && end > date ? end : '', time: v.time || '', title, memo: String(v.memo || '').trim(), done: !!v.done, at: new Date().toISOString() };
+  const i = db.mine.findIndex((x) => x.id === rec.id);
+  if (i >= 0) db.mine[i] = rec; else db.mine.push(rec);
+  if (!save()) return;
+  st.ym = date.slice(0, 7);
+  closeSide(); renderAll(); toast(i >= 0 ? '내 일정을 고쳤습니다' : '내 일정을 더했습니다');
+}
+
+function openNotice() {
+  openSide(`<div class="pl-side-h"><div><h3 id="plSideT">핵심 공지 요약</h3></div><button type="button" class="pl-x" data-close aria-label="닫기">✕</button></div>
+    <div class="pl-side-b">${NOTICE.map((n) => `${banner(n)}<p class="pl-r"><a href="#" data-open="${n.step}" data-kind="step">상세 보기 →</a></p>`).join('')}</div>
+    <div class="pl-side-f"><span class="qs-grow"></span><button type="button" class="qs-btn" data-close>닫기</button></div>`);
+}
+
+/* ── 담당자 ── */
+function setUser(name, quiet) {
+  name = (name || '').trim();
+  if (name && !PEOPLE.includes(name)) { const p = PEOPLE.find((x) => x.includes(name)); if (!p) { toast(`상근 ${PEOPLE.length}명 목록에서 골라 주세요`); $('plWho').value = st.user; return; } name = p; }
+  st.user = name; st.role = 'ALL';
+  db.me = name; save();
+  try { const u = new URL(location.href); if (name) u.searchParams.set('user', name); else u.searchParams.delete('user'); history.replaceState(history.state, '', u); } catch { /* 주소 못 바꿔도 화면은 돈다 */ }
+  if (!quiet) renderAll();
+}
+
+/* ── 백업(옮길 때만) ── */
+function exportMine() {
+  const blob = new Blob([JSON.stringify({ kind: 'qcPlan', v: 1, saved: new Date().toISOString(), mine: db.mine, done: db.done }, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `품감업무일정_내일정_${today()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+async function importMine(file) {
+  try {
+    const o = JSON.parse(await file.text());
+    if (o.kind !== 'qcPlan' || !Array.isArray(o.mine)) throw new Error('형식');
+    const have = new Set(db.mine.map((e) => e.id));
+    const add = o.mine.filter((e) => e && okDate(e.date) && e.title && !have.has(e.id)).map((e) => ({ id: String(e.id || `m${Math.random().toString(36).slice(2)}`), date: e.date, end: okDate(e.end) && e.end > e.date ? e.end : '', time: /^\d{2}:\d{2}$/.test(e.time || '') ? e.time : '', title: String(e.title).slice(0, 80), memo: String(e.memo || '').slice(0, 1000), done: !!e.done, at: e.at || '' }));
+    db.mine.push(...add);
+    if (o.done && typeof o.done === 'object') Object.entries(o.done).forEach(([k, arr]) => { if (Array.isArray(arr)) db.done[k] = [...new Set([...(db.done[k] || []), ...arr.map(String)])]; });
+    save(); renderAll(); toast(`내 일정 ${add.length}건을 불러왔습니다`);
+  } catch { toast('품감업무일정 백업 파일이 아닙니다'); }
+}
+
+let toastT;
+function toast(t) { const el = $('plToast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 2400); }
+
+/* ── 이벤트(한 곳에서) ── */
+function wire() {
+  $('plWho').addEventListener('change', (e) => setUser(e.target.value));
+  $('plWho').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); setUser(e.target.value); } });
+  $('plQ').addEventListener('input', (e) => { st.q = e.target.value; renderView(); });
+  $('plNoticeBtn').addEventListener('click', openNotice);
+  $('plAdd').addEventListener('click', () => openMine('', ''));
+  $('plShade').addEventListener('click', closeSide);
+  $('plReset').addEventListener('click', () => { st.q = ''; st.role = 'ALL'; $('plQ').value = ''; renderAll(); });
+  $('plLink').addEventListener('click', async () => {
+    const u = new URL(location.href); if (st.user) u.searchParams.set('user', st.user); u.hash = 'plan';
+    try { await navigator.clipboard.writeText(u.toString()); toast(st.user ? `${st.user} 님 화면 주소를 복사했습니다` : '주소를 복사했습니다'); } catch { prompt('주소', u.toString()); }   // eslint-disable-line no-alert
+  });
+  $('plExport').addEventListener('click', () => { pane.querySelector('.pl-more').open = false; exportMine(); });
+  $('plImport').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; pane.querySelector('.pl-more').open = false; if (f) importMine(f); });
+  let wipeArm = 0;
+  $('plWipe').addEventListener('click', (e) => {
+    if (!db.mine.length) { toast('지울 내 일정이 없습니다'); return; }
+    if (Date.now() - wipeArm > 4000) { wipeArm = Date.now(); e.target.textContent = `한 번 더 누르면 ${db.mine.length}건 삭제`; return; }
+    db.mine = []; save(); e.target.textContent = '내 일정 모두 지우기'; pane.querySelector('.pl-more').open = false; renderAll(); toast('내 일정을 모두 지웠습니다');
+  });
+  pane.addEventListener('submit', (e) => { e.preventDefault(); if (e.target.matches('#plForm')) saveForm(e.target); });   // form.id 는 name="id" 칸에 가려지므로 matches 로
+  pane.addEventListener('change', (e) => {
+    const c = e.target.closest('[data-done]');
+    if (!c) return;
+    if (c.dataset.kind === 'mine') { const m = db.mine.find((x) => x.id === c.dataset.done); if (m) { m.done = c.checked; save(); } }
+    else if (st.user) setDone(c.dataset.done, c.checked);
+    else { c.checked = false; toast('담당자를 먼저 고르세요'); return; }
+    renderAll();
+  });
+  let delArm = '';
+  pane.addEventListener('click', (e) => {
+    const t = e.target.closest('button, a');
+    if (!t) return;
+    const d = t.dataset;
+    if (d.close !== undefined) { closeSide(); return; }
+    if (d.v) { st.view = d.v; renderView(); return; }
+    if (d.role) { st.role = st.role === d.role && d.role !== 'ALL' ? 'ALL' : d.role; renderAll(); return; }
+    if (d.who !== undefined) { setUser(d.who); return; }
+    if (d.ym) { st.ym = d.ym; renderCal(); return; }
+    if (d.mv) { const ms = months(); st.ym = ms[Math.max(0, Math.min(ms.length - 1, ms.indexOf(st.ym) + Number(d.mv)))]; renderCal(); return; }
+    if (d.add) { e.preventDefault(); openMine('', d.add); return; }
+    if (d.edit) { openMine(d.edit); return; }
+    if (d.open) { e.preventDefault(); if (d.kind === 'mine') openMine(d.open); else openStep(d.open); return; }
+    if (d.del) {
+      if (delArm !== d.del) { delArm = d.del; t.textContent = '한 번 더 누르면 삭제'; setTimeout(() => { delArm = ''; if (t.isConnected) t.textContent = '삭제'; }, 4000); return; }
+      db.mine = db.mine.filter((x) => x.id !== d.del); save(); delArm = ''; closeSide(); renderAll(); toast('내 일정을 지웠습니다');
+    }
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('plSide').hidden) closeSide(); });
+  window.addEventListener('storage', (e) => { if (e.key === KEY) { load(); renderAll(); } });   // 같은 PC 다른 창에서 고친 것도 바로
+}
+
+if (pane) {
+  load();
+  skeleton();
+  let u = '';
+  try { u = new URL(location.href).searchParams.get('user') || ''; } catch { /* 없음 */ }
+  st.user = PEOPLE.includes(u) ? u : db.me;
+  if (st.user !== db.me && PEOPLE.includes(u)) { db.me = u; save(); }
+  wire();
+  renderAll();
+}
