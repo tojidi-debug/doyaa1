@@ -228,6 +228,21 @@ function renderCal() {
     </div>
     <div class="pl-cal">${WD.map((w, i) => `<div class="pl-wd${i === 0 ? ' is-sun' : i === 6 ? ' is-sat' : ''}">${w}</div>`).join('')}${cells.join('')}</div>
     <div class="pl-month-list">${inMonth.length ? inMonth.map((it) => evBtn({ ...it, shortTitle: `${it.displayDate} ${it.shortTitle}` }, done)).join('') : '<span class="qs-muted">이 달 일정 없음</span>'}</div>`;
+  fitCal();
+}
+
+/* 캘린더 행 높이 — 화면 높이에 맞춰 스크롤 없이 가득(2026-12-03 사용자 지정). 좁은 화면은 css 기본값 */
+function fitCal() {
+  const c = pane.querySelector('.pl-cal');
+  if (!c || pane.hidden) return;
+  c.style.removeProperty('--pl-row');
+  if (innerWidth <= 760) return;
+  const weeks = (c.children.length - 7) / 7;
+  const head = c.children[0].offsetHeight;
+  const r = c.getBoundingClientRect();
+  const below = pane.getBoundingClientRect().bottom - r.bottom;          // 카드 아래 여백·탭 아래 여백
+  const avail = innerHeight - (r.top + scrollY) - below - head - weeks - 2;
+  c.style.setProperty('--pl-row', `${Math.max(56, Math.min(150, Math.floor(avail / weeks)))}px`);
 }
 
 function renderTbl() {
@@ -451,6 +466,8 @@ function wire() {
     }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('plSide').hidden) closeSide(); });
+  window.addEventListener('resize', () => { if (st.view === 'cal') fitCal(); });
+  document.addEventListener('qc:tab', (e) => { if (e.detail === 'plan' && st.view === 'cal') requestAnimationFrame(fitCal); });
   window.addEventListener('storage', (e) => { if (e.key === KEY) { load(); renderAll(); } });   // 같은 PC 다른 창에서 고친 것도 바로
 }
 
