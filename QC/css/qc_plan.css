@@ -87,7 +87,7 @@
 .pl-day { min-width: 0; padding: 3px 4px 4px; background: #fff; }
 .pl-day.is-out { background: #fafbfc; }
 .pl-day.is-wkend { background: #f1f3f6; }
-.pl-day.is-hol { background: #f9c6d8; }
+.pl-day.is-hol { background: #fde4ec; }   /* 평일 휴일 — 주말 회색보다 눈에 띄는 연한 핑크(너무 진하다는 말에 낮춤) */
 .pl-day.is-hol .pl-dn small { color: #a3123f; font-weight: 700; }
 .pl-day.is-today { box-shadow: inset 0 0 0 2px var(--qs-primary); }
 .pl-dn { display: flex; align-items: center; gap: 4px; min-width: 0; height: 18px; }
