@@ -193,10 +193,11 @@ function renderView() {
   if (st.view === 'cal') renderCal(); else if (st.view === 'tbl') renderTbl(); else renderAsg();
 }
 
-function evBtn(it, done) {
+function evBtn(it, done, pos = '', more = '') {
   const d = it.kind === 'step' ? done.has(it.id) : it.done;
   const lab = `${it.time ? it.time + ' ' : ''}${it.shortTitle}`;
-  return `<button type="button" class="pl-ev pl-c-${tone(it)}${d ? ' is-done' : ''}" data-open="${esc(it.id)}" data-kind="${it.kind}" title="${esc(`${it.displayDate} ${lab} (${roleShort(it.roles)})`)}">${d ? '✓ ' : ''}${esc(lab)}</button>`;
+  const span = more.includes('is-multi') && !more.includes('cut-l') ? ` <span class="pl-span">${esc(it.displayDate)}</span>` : '';
+  return `<button type="button" class="pl-ev pl-c-${tone(it)}${d ? ' is-done' : ''}${more}"${pos ? ` style="${pos}"` : ''} data-open="${esc(it.id)}" data-kind="${it.kind}" title="${esc(`${it.displayDate} ${lab} (${roleShort(it.roles)})`)}">${d ? '✓ ' : ''}${esc(lab)}${span}</button>`;
 }
 
 function renderCal() {
@@ -205,17 +206,30 @@ function renderCal() {
   const [y, m] = st.ym.split('-').map(Number);
   const { list } = filtered();
   const done = doneSet();
-  const by = {};
-  list.forEach((it) => spans(it).forEach((d) => { (by[d] ||= []).push(it); }));
   const first = new Date(y, m - 1, 1).getDay(), days = new Date(y, m, 0).getDate(), t = today();
-  const cells = [];
-  for (let i = 0; i < first; i += 1) cells.push('<div class="pl-day is-out"></div>');
-  for (let d = 1; d <= days; d += 1) {
-    const k = `${y}-${pad(m)}-${pad(d)}`, wd = (first + d - 1) % 7, hol = HOLIDAYS[k];
-    const cls = ['pl-day', hol || wd === 0 ? 'is-sun' : wd === 6 ? 'is-sat' : '', hol ? 'is-hol' : '', k === t ? 'is-today' : ''].filter(Boolean).join(' ');
-    cells.push(`<div class="${cls}"><div class="pl-dn"><b>${d}</b>${hol ? `<small>${esc(hol)}</small>` : ''}<button type="button" class="pl-plus" data-add="${k}" title="${m}.${d} 내 일정 추가" aria-label="${m}월 ${d}일 내 일정 추가">+</button></div>${(by[k] || []).map((it) => evBtn(it, done)).join('')}</div>`);
+  const start = new Date(y, m - 1, 1 - first);                      // 첫 주 일요일
+  const nWeeks = Math.ceil((first + days) / 7);
+  const weeks = [];
+  for (let w = 0; w < nWeeks; w += 1) {
+    const ds = [...Array(7)].map((_, i) => { const d = new Date(start); d.setDate(start.getDate() + w * 7 + i); return ymd(d); });
+    // 이 주에 걸친 일 — 여러 날 일은 칸을 합쳐 한 막대(주 밖은 잘라서), 긴 것 먼저, 줄(lane) 나누기
+    const lo = ds.find((k) => k.startsWith(st.ym)), hi = [...ds].reverse().find((k) => k.startsWith(st.ym));   // 이 달 날짜만(앞뒤 달 칸엔 안 그림)
+    const evs = list.map((it) => {
+      const a = it.date, b = it.end && it.end > it.date ? it.end : it.date;
+      if (!lo || b < lo || a > hi) return null;
+      return { it, s0: ds.indexOf(a < lo ? lo : a), e0: ds.indexOf(b > hi ? hi : b), cutL: a < lo, cutR: b > hi };
+    }).filter(Boolean).sort((p, q) => p.s0 - q.s0 || (q.e0 - q.s0) - (p.e0 - p.s0));
+    const lanes = [];
+    evs.forEach((e) => { let l = lanes.findIndex((end) => end < e.s0); if (l < 0) { l = lanes.length; lanes.push(-1); } lanes[l] = e.e0; e.lane = l; });
+    const cells = ds.map((k, i) => {
+      const d = Number(k.slice(8)), hol = HOLIDAYS[k];
+      if (k.slice(0, 7) !== st.ym) return `<div class="pl-day is-out" style="grid-column:${i + 1}"></div>`;
+      const cls = ['pl-day', hol || i === 0 ? 'is-sun' : i === 6 ? 'is-sat' : '', hol ? 'is-hol' : '', k === t ? 'is-today' : ''].filter(Boolean).join(' ');
+      return `<div class="${cls}" style="grid-column:${i + 1}"><div class="pl-dn"><b>${d}</b>${hol ? `<small>${esc(hol)}</small>` : ''}<button type="button" class="pl-plus" data-add="${k}" title="${m}.${d} 내 일정 추가" aria-label="${m}월 ${d}일 내 일정 추가">+</button></div></div>`;
+    }).join('');
+    const bars = evs.map((e) => evBtn(e.it, done, `grid-column:${e.s0 + 1} / span ${e.e0 - e.s0 + 1};grid-row:${e.lane + 2}`, (e.e0 > e.s0 ? ' is-multi' : '') + (e.cutL ? ' cut-l' : '') + (e.cutR ? ' cut-r' : ''))).join('');
+    weeks.push(`<div class="pl-week" style="grid-template-rows:22px${' auto'.repeat(lanes.length)} 1fr">${cells}${bars}</div>`);
   }
-  while (cells.length % 7) cells.push('<div class="pl-day is-out"></div>');
   const inMonth = list.filter((it) => spans(it).some((d) => d.startsWith(st.ym)));
   $('plView').innerHTML = `
     <div class="pl-calbar">
@@ -226,7 +240,7 @@ function renderCal() {
       <span class="qs-grow"></span>
       <span class="pl-legend">${['lead', 'mem', 'r1', 'r2', 'tp', 'com', 'mine'].map((c) => `<i class="pl-c-${c}"></i>${{ lead: '팀장', mem: '팀원', r1: '1차', r2: '2차·팀장검토', tp: '주제', com: '회의·공지', mine: MINE }[c]}`).join(' ')}</span>
     </div>
-    <div class="pl-cal">${WD.map((w, i) => `<div class="pl-wd${i === 0 ? ' is-sun' : i === 6 ? ' is-sat' : ''}">${w}</div>`).join('')}${cells.join('')}</div>
+    <div class="pl-cal"><div class="pl-wdrow">${WD.map((w, i) => `<div class="pl-wd${i === 0 ? ' is-sun' : i === 6 ? ' is-sat' : ''}">${w}</div>`).join('')}</div>${weeks.join('')}</div>
     <div class="pl-month-list">${inMonth.length ? inMonth.map((it) => evBtn({ ...it, shortTitle: `${it.displayDate} ${it.shortTitle}` }, done)).join('') : '<span class="qs-muted">이 달 일정 없음</span>'}</div>`;
   fitCal();
 }
@@ -237,8 +251,8 @@ function fitCal() {
   if (!c || pane.hidden) return;
   c.style.removeProperty('--pl-row');
   if (innerWidth <= 760) return;
-  const weeks = (c.children.length - 7) / 7;
-  const head = c.children[0].offsetHeight;
+  const weeks = c.querySelectorAll('.pl-week').length;
+  const head = c.querySelector('.pl-wdrow').offsetHeight;
   const r = c.getBoundingClientRect();
   const below = pane.getBoundingClientRect().bottom - r.bottom;          // 카드 아래 여백·탭 아래 여백
   const avail = innerHeight - (r.top + scrollY) - below - head - weeks - 2;
@@ -316,29 +330,41 @@ function closeSide() {
   $('plSide').classList.remove('is-open');
   $('plSide').hidden = true; $('plShade').hidden = true;
 }
-const banner = (b) => `<div class="pl-ban pl-ban-${b.tone}"><b>${b.title}</b>${b.lines.map((l) => `<p>• ${l}</p>`).join('')}</div>`;
+const banner = (b) => `<div class="pl-ban pl-ban-${b.tone}"><b>${b.title}</b>${b.lines.map((l) => `<p>• ${l}</p>`).join('')}${b.table ? `<table class="pl-ntab"><thead><tr>${b.table.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${b.table.rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : ''}</div>`;
 
 function openStep(id) {
   const base = STEPS.find((s) => s.id === id);
   if (!base) return;
   const prof = st.user ? profile(st.user) : null;
-  const roles = prof ? base.applicableRoles.filter((r) => prof.roles.has(r)) : base.applicableRoles;
-  const use = roles.length ? roles : base.applicableRoles;
+  const mineR = new Set(prof ? base.applicableRoles.filter((r) => prof.roles.has(r)) : []);
   const done = doneSet().has(id);
-  const blocks = use.map((r) => `<div class="pl-blk">${chip(r)}<ul>${(base.roleInstructions[r] || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('');
-  const asg = prof ? use.map((r) => {
-    if (r === '주제담당' && prof.topics.length) return `<div class="pl-blk">${chip(r)}<ul>${prof.topics.map((t) => `<li>[${esc(t.category)}] ${esc(t.topic)}</li>`).join('')}</ul></div>`;
+  // 역할별 할 일 — 이 일정의 모든 역할(내 역할은 위·강조, 나머지는 흐리게)
+  const order = [...base.applicableRoles].sort((a, b) => mineR.has(b) - mineR.has(a));
+  const todo = order.map((r) => `<tr class="${mineR.has(r) ? 'is-me' : prof ? 'is-other' : ''}"><th>${chip(r)}${mineR.has(r) ? '<em>내 역할</em>' : ''}</th>
+    <td>${(base.roleInstructions[r] || []).map((x) => `<p>${esc(x)}</p>`).join('')}</td></tr>`).join('');
+  // 내 배정 — 역할마다 감사인 이름만 한 줄(마우스 오버로 팀 구성)
+  const asg = prof ? [...mineR].map((r) => {
+    if (r === '주제담당') return prof.topics.length ? `<div class="pl-asg"><span>${chip(r)}</span><span>${prof.topics.map((t) => `<i title="${esc(t.category)}">${esc(t.topic)}</i>`).join('')}</span></div>` : '';
     const arr = FIELD[r] ? prof[FIELD[r]] : [];
-    return arr.length ? `<div class="pl-blk">${chip(r)} <span class="qs-muted">${arr.length}개사</span><ul>${arr.map((a) => `<li><b>${esc(a.auditor)}</b> <span class="qs-muted">${esc(a.type)} ${a.seq}</span><br><small>팀장 ${esc(a.lead.join(','))} · 팀원 ${esc(a.member.join(','))} · 1차 ${esc(a.r1.join(','))} · 2차 ${esc(a.r2.join(','))}</small></li>`).join('')}</ul></div>` : '';
+    return arr.length ? `<div class="pl-asg"><span>${chip(r)}<b>${arr.length}</b></span><span>${arr.map((a) => `<i title="${esc(`${a.type} ${a.seq} · 팀장 ${a.lead.join(',')} · 팀원 ${a.member.join(',')} · 1차 ${a.r1.join(',')} · 2차 ${a.r2.join(',')} · 팀장검토 ${a.r_lead.join(',')}`)}">${esc(a.auditor.replace(/공인회계사감사반/, '감사반'))}</i>`).join('')}</span></div>` : '';
   }).join('') : '';
+  const note = base.specialBanner && BANNERS[base.specialBanner];
   openSide(`
-    <div class="pl-side-h"><div><span class="pl-step">${esc(base.stepLabel)}</span> <span class="qs-muted">${esc(base.displayDate)} · ${esc(base.progressCol)} · ${esc(dday(base.date))}</span>
-      <h3 id="plSideT">${esc(base.shortTitle)}</h3>${st.user ? `<span class="qs-muted">${esc(st.user)}</span>` : ''}</div>
+    <div class="pl-side-h"><div><span class="pl-step">${esc(base.stepLabel)}</span> <b class="pl-when">${esc(base.displayDate)}</b> <span class="pl-dd pl-dd-s">${esc(dday(base.date))}</span>
+      <h3 id="plSideT">${esc(base.shortTitle)}</h3></div>
       <button type="button" class="pl-x" data-close aria-label="닫기">✕</button></div>
-    <div class="pl-side-b">${base.specialBanner && BANNERS[base.specialBanner] ? banner(BANNERS[base.specialBanner]) : ''}${blocks}
-      ${asg ? `<h4>배정 감사인·주제</h4>${asg}` : ''}</div>
-    <div class="pl-side-f">${st.user ? `<label><input type="checkbox" data-done="${esc(id)}" data-kind="step"${done ? ' checked' : ''}> 완료 표시</label>` : '<span class="qs-muted">담당자를 고르면 완료 표시를 할 수 있습니다</span>'}
-      <span class="qs-grow"></span><button type="button" class="qs-btn" data-add="${base.date}">이 날 내 일정 +</button><button type="button" class="qs-btn" data-close>닫기</button></div>`);
+    <div class="pl-side-b">
+      <dl class="pl-facts">
+        ${base.docs ? `<dt>작성 문서</dt><dd>${base.docs.map((d) => `<span class="pl-doc">${esc(d)}</span>`).join('')}</dd>` : ''}
+        <dt>진행현황</dt><dd>${esc(base.progressCol)}</dd>
+        ${note ? `<dt>참고</dt><dd class="pl-note">${esc(note.title)}</dd>` : ''}
+      </dl>
+      <h4>역할별 할 일${prof ? ` <span class="qs-muted">— ${esc(st.user)}</span>` : ''}</h4>
+      <table class="pl-todo"><tbody>${todo}</tbody></table>
+      ${asg ? `<h4>내 배정</h4>${asg}` : ''}
+    </div>
+    <div class="pl-side-f">${st.user ? `<label><input type="checkbox" data-done="${esc(id)}" data-kind="step"${done ? ' checked' : ''}> 완료 표시</label>` : '<span class="qs-muted">담당자를 고르면 내 역할·배정·완료 표시가 보입니다</span>'}
+      <span class="qs-grow"></span><button type="button" class="qs-btn pl-sm" data-add="${base.date}">이 날 내 일정 +</button><button type="button" class="qs-btn pl-sm" data-close>닫기</button></div>`);
 }
 
 function openMine(id, date) {
@@ -379,7 +405,7 @@ function saveForm(f) {
 
 function openNotice() {
   openSide(`<div class="pl-side-h"><div><h3 id="plSideT">핵심 공지 요약</h3></div><button type="button" class="pl-x" data-close aria-label="닫기">✕</button></div>
-    <div class="pl-side-b">${NOTICE.map((n) => `${banner(n)}<p class="pl-r"><a href="#" data-open="${n.step}" data-kind="step">상세 보기 →</a></p>`).join('')}</div>
+    <div class="pl-side-b">${NOTICE.map((n) => `${banner(n)}${n.step ? `<p class="pl-r"><a href="#" data-open="${n.step}" data-kind="step">관련 일정 →</a></p>` : ''}`).join('')}</div>
     <div class="pl-side-f"><span class="qs-grow"></span><button type="button" class="qs-btn" data-close>닫기</button></div>`);
 }
 
